@@ -1,50 +1,115 @@
 import { Link } from 'react-router-dom';
-import MetricsCard from './MetricsCard';
 import useIsMobile from '../hooks/useIsMobile';
 import Badge from './Badge';
 import SalesTrendChart from './SalesTrendChart';
 import { formatCurrency, formatDate } from '../utils/format';
 import { SALE_STATUS_LABELS, DELIVERY_STATUS_LABELS, saleStatusLabel, deliveryStatusLabel, isSinCobro } from '../utils/labels';
 
-// Desglose del "Monto generado hoy": de dónde salió el dinero del día.
-function montoHoySubtext(ventasHoy) {
-  const d = ventasHoy.desglose;
-  if (!d) return undefined;
-  return `Caja ${formatCurrency(d.caja)} · Ingresos ${formatCurrency(d.ingresos)} · Entregas ${formatCurrency(d.entregas)}`;
+// Cifra secundaria del panel "Hoy": etiqueta chica arriba, número abajo, con una línea fina sobre cada una.
+function Cifra({ etiqueta, valor }) {
+  return (
+    <div className="tablero-cifra">
+      <dt>{etiqueta}</dt>
+      <dd>{valor}</dd>
+    </div>
+  );
 }
 
-function ComparisonCard({ comparison, period, onPeriodChange }) {
+// Panel principal: el monto generado hoy es la cifra más grande de la pantalla; a su lado, la comparación con el
+// período anterior; debajo, de dónde salió el dinero y el resto de las cifras del día.
+function PanelHoy({ ventasHoy, comparacion, children }) {
+  const d = ventasHoy.desglose;
+  return (
+    <section className="tablero-panel tablero-hoy">
+      <div className="tablero-hoy__cabeza">
+        <div>
+          <h2 className="tablero-hoy__etiqueta">Monto generado hoy</h2>
+          <p className="tablero-hoy__monto">{formatCurrency(ventasHoy.total)}</p>
+          {d && (
+            <dl className="tablero-desglose">
+              <div><dt>Caja</dt><dd>{formatCurrency(d.caja)}</dd></div>
+              <div><dt>Ingresos</dt><dd>{formatCurrency(d.ingresos)}</dd></div>
+              <div><dt>Entregas</dt><dd>{formatCurrency(d.entregas)}</dd></div>
+            </dl>
+          )}
+        </div>
+        {comparacion}
+      </div>
+      <dl className="tablero-cifras">{children}</dl>
+    </section>
+  );
+}
+
+function PanelComparacion({ comparison, period, onPeriodChange }) {
   if (!comparison) return null;
-  const up = comparison.variacion_pct >= 0;
+  const actual = comparison.semana_actual.total;
+  const anterior = comparison.semana_anterior.total;
+  const pct = Number(comparison.variacion_pct) || 0;
+  const sinVentas = actual === 0 && anterior === 0;
+  const estado = sinVentas ? 'igual' : pct > 0 ? 'sube' : pct < 0 ? 'baja' : 'igual';
   const label = period === 'month' ? 'mes anterior' : 'semana anterior';
   return (
-    <div className="card comparison-card">
-      <div className="comparison-card__head">
-        <div className="comparison-card__label">Ventas vs. {label}</div>
+    <div className="tablero-comparacion">
+      <div className="tablero-panel__cab">
+        <h2 className="tablero-panel__titulo">Ventas vs. {label}</h2>
         {onPeriodChange && (
-          <div style={{ display: 'flex', gap: 4 }}>
-            <button
-              type="button"
-              onClick={() => onPeriodChange('week')}
-              style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, border: '1px solid var(--color-border)', background: period === 'week' ? 'var(--color-accent)' : 'transparent', color: period === 'week' ? '#fff' : 'var(--color-text-muted)', cursor: 'pointer' }}
-            >
-              Semana
-            </button>
-            <button
-              type="button"
-              onClick={() => onPeriodChange('month')}
-              style={{ fontSize: 11, padding: '2px 8px', borderRadius: 999, border: '1px solid var(--color-border)', background: period === 'month' ? 'var(--color-accent)' : 'transparent', color: period === 'month' ? '#fff' : 'var(--color-text-muted)', cursor: 'pointer' }}
-            >
-              Mes
-            </button>
+          <div className="segmentado segmentado--chico" role="group" aria-label="Período de comparación">
+            <button type="button" aria-pressed={period === 'week'} onClick={() => onPeriodChange('week')}>Semana</button>
+            <button type="button" aria-pressed={period === 'month'} onClick={() => onPeriodChange('month')}>Mes</button>
           </div>
         )}
       </div>
-      <div className="comparison-card__value">{formatCurrency(comparison.semana_actual.total)}</div>
-      <div className="comparison-card__delta" style={{ color: up ? 'var(--color-success)' : 'var(--color-danger)' }}>
-        {up ? '+' : ''}{comparison.variacion_pct}% vs {formatCurrency(comparison.semana_anterior.total)}
-      </div>
+      <p className="tablero-comparacion__valor">{formatCurrency(actual)}</p>
+      <p className={`tablero-comparacion__delta ${estado}`}>
+        {sinVentas
+          ? 'Sin ventas en el período'
+          : (
+            <>
+              <span aria-hidden="true">{estado === 'sube' ? '▲' : estado === 'baja' ? '▼' : '•'}</span> {pct > 0 ? '+' : ''}{pct}% <small>vs {formatCurrency(anterior)}</small>
+            </>
+          )}
+      </p>
     </div>
+  );
+}
+
+function PanelPos({ ventasPos }) {
+  return (
+    <section className="tablero-panel tablero-c4">
+      <h2 className="tablero-panel__titulo" style={{ marginBottom: 6 }}>Ventas POS (tienda)</h2>
+      <dl className="tablero-cifras">
+        <Cifra etiqueta="Ventas hoy" valor={ventasPos.cantidad} />
+        <Cifra etiqueta="Monto generado hoy" valor={formatCurrency(ventasPos.total)} />
+      </dl>
+    </section>
+  );
+}
+
+// Solo estados reales del paquete: "solo envío", "solo entrega" y "cambio de producto" son tipos de envío y
+// nunca son un estado (aparecían siempre en cero y sin nombre).
+function PanelEstados({ rows }) {
+  const estados = rows.filter((e) => DELIVERY_STATUS_LABELS[e.estado]);
+  const conEnvios = estados.filter((e) => e.cantidad > 0);
+  return (
+    <section className="tablero-panel tablero-c8">
+      <h2 className="tablero-panel__titulo" style={{ marginBottom: 12 }}>Envíos por estado</h2>
+      {conEnvios.length > 0 && (
+        <div className="tablero-barra" role="img" aria-label="Distribución de los envíos por estado">
+          {conEnvios.map((e) => (
+            <span key={e.estado} style={{ flexGrow: e.cantidad, background: DELIVERY_STATUS_LABELS[e.estado].color }} title={`${deliveryStatusLabel(e.estado)}: ${e.cantidad}`} />
+          ))}
+        </div>
+      )}
+      <ul className="tablero-estados">
+        {estados.map((e) => (
+          <li key={e.estado} className={e.cantidad === 0 ? 'vacio' : undefined}>
+            <span className="tablero-estados__punto" style={{ background: DELIVERY_STATUS_LABELS[e.estado].color }} aria-hidden="true" />
+            <span>{deliveryStatusLabel(e.estado)}</span>
+            <strong>{e.cantidad}</strong>
+          </li>
+        ))}
+      </ul>
+    </section>
   );
 }
 
@@ -55,16 +120,21 @@ function VendedorDashboard({ data, comparison, period, onPeriodChange }) {
   const movil = useIsMobile();
   const ventas = movil ? data.ultimas_ventas.slice(0, ULTIMAS_VENTAS_MOVIL) : data.ultimas_ventas;
   return (
-    <>
-      <div className="dash-metricas">
-        <MetricsCard fila label="Ventas hoy" value={data.ventas_hoy.cantidad} />
-        <ComparisonCard comparison={comparison} period={period} onPeriodChange={onPeriodChange} />
-      </div>
+    <div className="tablero-rejilla">
+      <section className="tablero-panel tablero-hoy">
+        <div className="tablero-hoy__cabeza tablero-hoy__cabeza--sola">
+          <div>
+            <h2 className="tablero-hoy__etiqueta">Ventas hoy</h2>
+            <p className="tablero-hoy__monto">{data.ventas_hoy.cantidad}</p>
+          </div>
+          <PanelComparacion comparison={comparison} period={period} onPeriodChange={onPeriodChange} />
+        </div>
+      </section>
 
       <SalesTrendChart data={data.tendencia_14_dias} />
 
-      <div className="card dash-tabla">
-        <h3 className="dash-seccion__titulo">Últimas ventas</h3>
+      <section className="tablero-panel tablero-tabla">
+        <h2 className="tablero-panel__titulo">Últimas ventas</h2>
         <table className="responsive-stack">
           <thead>
             <tr>
@@ -78,7 +148,7 @@ function VendedorDashboard({ data, comparison, period, onPeriodChange }) {
           <tbody>
             {ventas.length === 0 ? (
               <tr>
-                <td colSpan={5} style={{ color: 'var(--color-text-muted)' }}>Sin ventas registradas</td>
+                <td colSpan={5} style={{ color: 'var(--tb-sub)' }}>Sin ventas registradas</td>
               </tr>
             ) : (
               ventas.map((s) => (
@@ -94,39 +164,9 @@ function VendedorDashboard({ data, comparison, period, onPeriodChange }) {
           </tbody>
         </table>
         {movil && data.ultimas_ventas.length > ULTIMAS_VENTAS_MOVIL && (
-          <div style={{ textAlign: 'center', marginTop: 8 }}>
-            <Link to="/sales" className="btn btn-secondary">Ver todas</Link>
-          </div>
+          <Link to="/sales" className="tablero-enlace">Ver todas las ventas</Link>
         )}
-      </div>
-    </>
-  );
-}
-
-function VentasPosSection({ ventasPos }) {
-  return (
-    <div className="dash-seccion">
-      <h3 className="dash-seccion__titulo">Ventas POS (tienda)</h3>
-      <div className="dash-metricas dash-metricas--seccion">
-        <MetricsCard label="Ventas hoy" value={ventasPos.cantidad} />
-        <MetricsCard label="Monto generado hoy" value={formatCurrency(ventasPos.total)} />
-      </div>
-    </div>
-  );
-}
-
-// Solo estados reales del paquete: "solo envío", "solo entrega" y "cambio de producto" son tipos de envío y
-// nunca son un estado (aparecían siempre en cero y sin nombre).
-function EnviosPorEstadoSection({ rows }) {
-  const estados = rows.filter((e) => DELIVERY_STATUS_LABELS[e.estado]);
-  return (
-    <div className="dash-seccion">
-      <h3 className="dash-seccion__titulo">Envíos por estado</h3>
-      <div className="dash-metricas dash-metricas--estados dash-metricas--seccion">
-        {estados.map((e) => (
-          <MetricsCard key={e.estado} label={deliveryStatusLabel(e.estado)} value={e.cantidad} />
-        ))}
-      </div>
+      </section>
     </div>
   );
 }
@@ -134,20 +174,18 @@ function EnviosPorEstadoSection({ rows }) {
 function OperadorDashboard({ data, comparison, period, onPeriodChange }) {
   const hayEfectivo = data.efectivo_caja !== null && data.efectivo_caja !== undefined;
   return (
-    <>
-      <div className="dash-metricas">
-        <MetricsCard label="Ventas hoy" value={data.ventas_hoy.cantidad} />
-        <MetricsCard ancho label="Monto generado hoy" value={formatCurrency(data.ventas_hoy.total)} subtext={montoHoySubtext(data.ventas_hoy)} />
-        <MetricsCard label="Entregas pendientes" value={data.entregas_pendientes} />
-        <MetricsCard fila={!hayEfectivo} label="Ventas entregadas (ayer)" value={data.ventas_entregadas_ayer} />
-        {hayEfectivo && <MetricsCard label="Efectivo en caja" value={formatCurrency(data.efectivo_caja)} />}
-        <ComparisonCard comparison={comparison} period={period} onPeriodChange={onPeriodChange} />
-      </div>
+    <div className="tablero-rejilla">
+      <PanelHoy ventasHoy={data.ventas_hoy} comparacion={<PanelComparacion comparison={comparison} period={period} onPeriodChange={onPeriodChange} />}>
+        <Cifra etiqueta="Ventas hoy" valor={data.ventas_hoy.cantidad} />
+        <Cifra etiqueta="Entregas pendientes" valor={data.entregas_pendientes} />
+        <Cifra etiqueta="Entregadas ayer" valor={data.ventas_entregadas_ayer} />
+        {hayEfectivo && <Cifra etiqueta="Efectivo en caja" valor={formatCurrency(data.efectivo_caja)} />}
+      </PanelHoy>
 
       <SalesTrendChart data={data.tendencia_14_dias} />
 
-      <div className="card dash-tabla">
-        <h3 className="dash-seccion__titulo">Top productos del mes</h3>
+      <section className="tablero-panel tablero-tabla">
+        <h2 className="tablero-panel__titulo">Top productos del mes</h2>
         <table className="responsive-stack">
           <thead>
             <tr>
@@ -166,34 +204,31 @@ function OperadorDashboard({ data, comparison, period, onPeriodChange }) {
             ))}
           </tbody>
         </table>
-      </div>
+      </section>
 
-      <VentasPosSection ventasPos={data.ventas_pos} />
-      <EnviosPorEstadoSection rows={data.estado_ordenes} />
-    </>
+      <PanelEstados rows={data.estado_ordenes} />
+      <PanelPos ventasPos={data.ventas_pos} />
+    </div>
   );
 }
 
 function AdminDashboard({ data, comparison, period, onPeriodChange }) {
+  const hayEfectivo = data.efectivo_caja !== null && data.efectivo_caja !== undefined;
   return (
-    <>
-      <div className="dash-metricas">
-        <MetricsCard label="Ventas hoy" value={data.ventas_hoy.cantidad} />
-        <MetricsCard ancho label="Monto generado hoy" value={formatCurrency(data.ventas_hoy.total)} subtext={montoHoySubtext(data.ventas_hoy)} />
-        <MetricsCard label="Ventas del mes" value={formatCurrency(data.ventas_mes.total)} />
-        <MetricsCard label="Entregas pendientes" value={data.entregas_pendientes} />
-        <MetricsCard label="Ventas entregadas (ayer)" value={data.ventas_entregadas_ayer} />
-        {data.efectivo_caja !== null && data.efectivo_caja !== undefined && (
-          <MetricsCard fila label="Efectivo en caja" value={formatCurrency(data.efectivo_caja)} />
-        )}
-        <ComparisonCard comparison={comparison} period={period} onPeriodChange={onPeriodChange} />
-      </div>
+    <div className="tablero-rejilla">
+      <PanelHoy ventasHoy={data.ventas_hoy} comparacion={<PanelComparacion comparison={comparison} period={period} onPeriodChange={onPeriodChange} />}>
+        <Cifra etiqueta="Ventas hoy" valor={data.ventas_hoy.cantidad} />
+        <Cifra etiqueta="Ventas del mes" valor={formatCurrency(data.ventas_mes.total)} />
+        <Cifra etiqueta="Entregas pendientes" valor={data.entregas_pendientes} />
+        <Cifra etiqueta="Entregadas ayer" valor={data.ventas_entregadas_ayer} />
+        {hayEfectivo && <Cifra etiqueta="Efectivo en caja" valor={formatCurrency(data.efectivo_caja)} />}
+      </PanelHoy>
 
       <SalesTrendChart data={data.tendencia_14_dias} />
 
-      <VentasPosSection ventasPos={data.ventas_pos} />
-      <EnviosPorEstadoSection rows={data.estado_ordenes} />
-    </>
+      <PanelEstados rows={data.estado_ordenes} />
+      <PanelPos ventasPos={data.ventas_pos} />
+    </div>
   );
 }
 

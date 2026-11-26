@@ -1,15 +1,15 @@
 // Recepción de Pagos: textos, colores y fechas.
 
 export const TIPO_CUENTA = {
-  por_pagar: { label: 'Debemos pagar', corto: 'Por pagar', color: '#b3423a', soft: 'rgba(179, 66, 58, 0.12)', accion: 'Registrar pago' },
-  por_cobrar: { label: 'Nos deben', corto: 'Por cobrar', color: '#2f8a5b', soft: 'rgba(47, 138, 91, 0.12)', accion: 'Registrar pago recibido' },
+  por_pagar: { label: 'Debemos pagar', corto: 'Por pagar', color: '#b3423a', texto: 'var(--color-danger)', soft: 'rgba(179, 66, 58, 0.12)', accion: 'Registrar pago' },
+  por_cobrar: { label: 'Nos deben', corto: 'Por cobrar', color: '#23724a', texto: 'var(--color-success)', soft: 'rgba(47, 138, 91, 0.12)', accion: 'Registrar pago recibido' },
 };
 
 export const ESTADO_CUENTA = {
   pendiente: { label: 'Pendiente', color: '#6f6b62' },
-  parcial: { label: 'Pago parcial', color: '#b98a2e' },
+  parcial: { label: 'Pago parcial', color: '#8f6a14' },
   pagada: { label: 'Pagada', color: '#4c7a52' },
-  anulada: { label: 'Anulada', color: '#8a8fa3' },
+  anulada: { label: 'Anulada', color: '#6b7185' },
 };
 
 // Filtros rápidos por estado (el valor viaja tal cual al servidor; '' = todas menos las anuladas).

@@ -10,7 +10,7 @@ import { PAYMENT_METHODS, paymentBreakdownLines, paymentMethodLabel } from '../u
 function tipoVenta(v) {
   if (v.tipo_venta === 'ENVIO_PREPAGADO') return { label: 'Envío prepagado', color: '#2f6fb0' };
   if (v.retiro_id) return { label: 'Retiro en tienda', color: '#7c4fb0' };
-  return { label: 'Tienda', color: '#2f8a5b' };
+  return { label: 'Tienda', color: '#23724a' };
 }
 
 function productos(v) {

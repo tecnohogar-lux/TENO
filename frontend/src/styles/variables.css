@@ -4,7 +4,7 @@
   --color-border: #e9eaf1;
   --color-card-frame: #9aa1bb;
   --color-text: #20232e;
-  --color-text-muted: #8a8fa3;
+  --color-text-muted: #5f6579; /* antes #8a8fa3: no llegaba al contraste mínimo (4.5:1) sobre fondo claro */
   --color-text-inverse: #ffffff;
 
   --color-sidebar-bg: #ffffff;
@@ -18,10 +18,11 @@
   --color-primary-hover: #121e63;
   --color-accent: #1b2a82;
   --color-accent-light: #e8ebf7;
+  --color-accent-text: #1b2a82; /* acento usado como COLOR DE TEXTO (en oscuro, uno más claro) */
 
   --color-danger: #b3423a;
   --color-success: #4c7a52;
-  --color-warning: #b98a2e;
+  --color-warning: #8f6a14;
 
   /* Botón "Agregar" (verde suave, bien visible) */
   --color-add-bg: #d4f1dc;
@@ -30,22 +31,22 @@
   --color-add-text: #17592f;
 
   /* Color por categoría del sidebar, para diferenciar los grupos de módulos a simple vista. */
-  --color-group-ventas: #2f8a5b;
+  --color-group-ventas: #23724a;
   --color-group-ventas-bg: #e6f4ec;
   --color-group-envios: #2f6fb0;
   --color-group-envios-bg: #e7f0fa;
-  --color-group-catalogo: #c1622a;
+  --color-group-catalogo: #a64f1d;
   --color-group-catalogo-bg: #fbece3;
   --color-group-comunicacion: #7c4fb0;
   --color-group-comunicacion-bg: #f1e9fa;
-  --color-group-analisis: #12806f;
+  --color-group-analisis: #0e6c5d;
   --color-group-analisis-bg: #e1f4f1;
-  --color-group-administracion: #5b6474;
+  --color-group-administracion: #4d5666;
   --color-group-administracion-bg: #eef0f3;
 
   --radius-sm: 10px;
-  --radius-md: 16px;
-  --radius-lg: 20px;
+  --radius-md: 12px;
+  --radius-lg: 16px;
 
   --shadow-sm: 0 1px 3px rgba(15, 23, 42, 0.06);
   --shadow-md: 0 6px 20px rgba(15, 23, 42, 0.08);
@@ -75,6 +76,7 @@
   --color-primary-hover: #5568d6;
   --color-accent: #5568d6;
   --color-accent-light: rgba(61, 81, 201, 0.16);
+  --color-accent-text: #8a9bff;
 
   --color-danger: #e0685c;
   --color-success: #6fae77;

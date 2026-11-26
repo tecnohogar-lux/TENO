@@ -1,0 +1,17 @@
+/* ============================================
+   Reglas de todo el sistema que se apoyan en globals.css (se importan después, en main.jsx).
+   ============================================ */
+
+/* Objetivos táctiles: al menos 44 px de alto en teléfono y en pantallas táctiles. */
+@media (max-width: 768px), (pointer: coarse) {
+  .btn,
+  .form-field select,
+  .searchable-select-trigger { min-height: 44px; }
+}
+
+/* Quien pide menos movimiento no ve transiciones (los indicadores de carga siguen girando). */
+@media (prefers-reduced-motion: reduce) {
+  *,
+  *::before,
+  *::after { transition-duration: 0.01ms !important; }
+}

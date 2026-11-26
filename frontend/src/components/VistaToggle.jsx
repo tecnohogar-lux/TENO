@@ -16,7 +16,7 @@ export default function VistaToggle({ compacta, onChange }) {
             border: '1px solid var(--color-accent)',
             marginLeft: i === 0 ? 0 : -1,
             background: compacta === v.key ? 'var(--color-accent)' : 'var(--color-surface)',
-            color: compacta === v.key ? '#fff' : 'var(--color-accent)',
+            color: compacta === v.key ? '#fff' : 'var(--color-accent-text)',
             fontWeight: 600,
           }}
         >

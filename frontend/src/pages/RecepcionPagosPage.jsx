@@ -42,11 +42,11 @@ function ResumenCard({ tipoKey, datos, activo, onClick }) {
         borderLeft: `5px solid ${t.color}`, outline: activo ? `2px solid ${t.color}` : 'none', font: 'inherit', color: 'inherit',
       }}
     >
-      <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: t.color }}>{t.label}</div>
+      <div style={{ fontSize: 12, fontWeight: 700, textTransform: 'uppercase', letterSpacing: '0.05em', color: t.texto }}>{t.label}</div>
       <div style={{ fontSize: 'clamp(21px, 5.2vw, 30px)', fontWeight: 800, margin: '4px 0 2px', fontVariantNumeric: 'tabular-nums' }}>{formatCurrency(datos.saldo)}</div>
       <div style={{ fontSize: 12.5, color: 'var(--color-text-muted)' }}>
         {datos.abiertas} cuenta(s) abierta(s)
-        {datos.vencidas > 0 && <span style={{ color: '#b3423a', fontWeight: 600 }}> · {datos.vencidas} vencida(s) ({formatCurrency(datos.saldo_vencido)})</span>}
+        {datos.vencidas > 0 && <span style={{ color: 'var(--color-danger)', fontWeight: 600 }}> · {datos.vencidas} vencida(s) ({formatCurrency(datos.saldo_vencido)})</span>}
       </div>
     </button>
   );
@@ -178,7 +178,7 @@ export default function RecepcionPagosPage() {
                 borderRadius: i === 0 ? '8px 0 0 8px' : (i === TABS.length - 1 ? '0 8px 8px 0' : 0),
                 border: '1px solid var(--color-accent)', marginLeft: i === 0 ? 0 : -1,
                 background: tipo === t.value ? 'var(--color-accent)' : 'var(--color-surface)',
-                color: tipo === t.value ? '#fff' : 'var(--color-accent)',
+                color: tipo === t.value ? '#fff' : 'var(--color-accent-text)',
               }}
             >
               {t.label}

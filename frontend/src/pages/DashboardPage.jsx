@@ -6,6 +6,7 @@ import DeadlineBanner from '../components/DeadlineBanner';
 import AccesosRapidos from '../components/AccesosRapidos';
 import useFetch from '../hooks/useFetch';
 import useAuth from '../hooks/useAuth';
+import { formatDiaLargo } from '../utils/format';
 
 export default function DashboardPage() {
   const { user } = useAuth();
@@ -15,24 +16,26 @@ export default function DashboardPage() {
 
   return (
     <Layout>
-      <h1 className="dash-titulo">Hola, {user?.name}</h1>
-      <p className="dash-subtitulo">
-        Resumen de tu actividad
-      </p>
+      <div className="tablero">
+        <header className="tablero__cabecera">
+          <h1 className="tablero__titulo">Hola, {user?.name}</h1>
+          <p className="tablero__fecha">{formatDiaLargo()}</p>
+        </header>
 
-      <DeadlineBanner />
-      <AccesosRapidos />
-      <NoticiasFeed />
+        <DeadlineBanner />
+        <AccesosRapidos />
+        <NoticiasFeed />
 
-      {loading && (
-        <div className="page-loading">
-          <div className="spinner" />
-        </div>
-      )}
+        {loading && (
+          <div className="page-loading">
+            <div className="spinner" />
+          </div>
+        )}
 
-      {error && <div className="alert alert-error">{error}</div>}
+        {error && <div className="alert alert-error">{error}</div>}
 
-      {data && <Dashboard data={data} comparison={comparison} period={period} onPeriodChange={setPeriod} />}
+        {data && <Dashboard data={data} comparison={comparison} period={period} onPeriodChange={setPeriod} />}
+      </div>
     </Layout>
   );
 }

@@ -11,7 +11,7 @@
 .form-paso { background: var(--color-surface); border: 1px solid var(--color-border); border-radius: var(--radius-md); padding: 14px 16px; }
 .form-paso.con-error { border-color: var(--color-danger); }
 .form-paso__encabezado { display: flex; align-items: center; flex-wrap: wrap; gap: 8px 10px; margin-bottom: 12px; }
-.form-paso__numero { width: 24px; height: 24px; border-radius: 50%; background: var(--color-accent-light); color: var(--color-accent); font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
+.form-paso__numero { width: 24px; height: 24px; border-radius: 50%; background: var(--color-accent-light); color: var(--color-accent-text); font-size: 13px; font-weight: 700; display: flex; align-items: center; justify-content: center; flex-shrink: 0; }
 .form-paso__titulo { margin: 0; font-size: 15px; font-weight: 700; }
 .form-paso__acciones { margin-left: auto; }
 .form-paso__nota { margin: -4px 0 10px; font-size: 12px; color: var(--color-text-muted); }
@@ -30,7 +30,7 @@
 .form-field.con-error .searchable-select-trigger { border-color: var(--color-danger); }
 .campo-error { font-size: 12px; color: var(--color-danger); margin-top: 4px; }
 
-.btn-enlace { background: none; border: 0; padding: 6px 0; color: var(--color-accent); font-size: 13px; font-weight: 600; cursor: pointer; }
+.btn-enlace { background: none; border: 0; padding: 6px 0; color: var(--color-accent-text); font-size: 13px; font-weight: 600; cursor: pointer; }
 .btn-enlace:hover { text-decoration: underline; }
 
 .campo-suelto { width: 100%; padding: 10px 12px; margin-bottom: 12px; border-radius: var(--radius-sm); border: 1px solid var(--color-border); background: var(--color-surface); color: var(--color-text); font-size: 14px; }

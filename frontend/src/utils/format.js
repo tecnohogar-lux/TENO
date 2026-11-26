@@ -20,6 +20,22 @@ const formatoHora = new Intl.DateTimeFormat('es-CL', {
   hour12: false,
 });
 
+const formatoDiaLargo = new Intl.DateTimeFormat('es-CL', { weekday: 'long', day: 'numeric', month: 'long' });
+
+// Fecha para el saludo del dashboard, con la primera letra en mayúscula: "Jueves 26 de noviembre".
+export function formatDiaLargo(value = new Date()) {
+  const texto = formatoDiaLargo.format(new Date(value)).replace(',', '');
+  return texto.charAt(0).toUpperCase() + texto.slice(1);
+}
+
+// Monto corto para ejes de gráficos: $850, $12 mil, $1,4 M.
+export function formatCompacto(value) {
+  const n = Math.abs(Number(value) || 0);
+  if (n >= 1e6) return `$${(n / 1e6).toFixed(1).replace(/\.0$/, '').replace('.', ',')} M`;
+  if (n >= 1e3) return `$${Math.round(n / 1e3)} mil`;
+  return `$${Math.round(n)}`;
+}
+
 export function formatCurrency(value) {
   const number = Number(value) || 0;
   return formatoMoneda.format(number);

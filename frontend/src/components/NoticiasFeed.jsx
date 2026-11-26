@@ -15,14 +15,14 @@ export default function NoticiasFeed() {
   if (!data || data.noticias.length === 0) return null;
 
   return (
-    <div className="card dash-noticias">
-      <h3 className="dash-seccion__titulo">Noticias</h3>
+    <section className="tablero-panel">
+      <h2 className="tablero-panel__titulo">Noticias</h2>
       <NoticiasGrid noticias={data.noticias.slice(0, pageSize)} compacto={movil} />
       {data.total > pageSize && (
-        <div style={{ textAlign: 'center', marginTop: 16 }}>
-          <Link to="/noticias" className="btn btn-secondary">Ver más</Link>
+        <div style={{ textAlign: 'center' }}>
+          <Link to="/noticias" className="tablero-enlace">Ver más noticias</Link>
         </div>
       )}
-    </div>
+    </section>
   );
 }

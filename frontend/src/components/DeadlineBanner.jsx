@@ -47,27 +47,18 @@ export default function DeadlineBanner() {
   const diaLabel = DIA_LABEL[new Date().getDay()];
 
   return (
-    <div
-      className="card deadline-banner"
-      style={{
-        display: 'flex',
-        alignItems: 'center',
-        justifyContent: 'space-between',
-        borderLeft: `4px solid ${remaining.closed ? 'var(--color-danger)' : 'var(--color-warning)'}`,
-        flexWrap: 'wrap',
-        gap: 8,
-      }}
-    >
-      <span style={{ fontSize: 13, fontWeight: 700, color: 'var(--color-text-muted)', textTransform: 'uppercase', letterSpacing: '0.03em' }}>
+    <div className={`tablero-plazo${remaining.closed ? ' tablero-plazo--cerrado' : ''}`} role="status">
+      <span className="tablero-plazo__punto" aria-hidden="true" />
+      <span className="tablero-plazo__texto">
         {movil ? `Hora límite ${horaLimite}` : `Hora límite de envíos${diaLabel ? ` (${diaLabel})` : ''}: ${horaLimite}`}
       </span>
-      <span style={{ fontSize: 14, fontWeight: 700, color: remaining.closed ? 'var(--color-danger)' : 'var(--color-text)' }}>
+      <strong className="tablero-plazo__resto">
         {remaining.closed
           ? 'Envíos cerrados por hoy'
           : movil
             ? `quedan ${remaining.hours}h ${remaining.minutes}m`
             : `Quedan ${remaining.hours}h ${remaining.minutes}m para el último envío del día`}
-      </span>
+      </strong>
     </div>
   );
 }

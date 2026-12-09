@@ -85,6 +85,25 @@ async function comisionDeLineas(dbClient, lines, porcentaje = null) {
   return comision;
 }
 
+// Comisión de una venta ya hecha cuando pasa a otro vendedor. Todas las reglas de comisión son un porcentaje del
+// vendedor por (rentabilidad, precio - costo o precio de venta), así que la comisión guardada se reescala con la
+// razón entre el porcentaje nuevo y el anterior: la venta conserva los costos y precios con que se cerró (no se
+// mira el catálogo de hoy). Si el vendedor anterior tenía 0% no hay base para escalar y se recalcula con las líneas.
+// Devuelve null si la venta no tiene comisión guardada (envío sin cobro, por ejemplo).
+async function comisionConVendedorNuevo(dbClient, sale, porcentajeAnterior, porcentajeNuevo) {
+  if (sale.comision === null || sale.comision === undefined) return null;
+  const antes = fraccionComision(porcentajeAnterior);
+  const despues = fraccionComision(porcentajeNuevo);
+  if (antes === despues) return Number(sale.comision);
+  if (antes > 0) return Math.round((Number(sale.comision) * despues / antes) * 100) / 100;
+  const cantidad = Number(sale.quantity) || 1;
+  const productos = sale.precio_producto !== null && sale.precio_producto !== undefined ? Number(sale.precio_producto) : Number(sale.total);
+  const lineas = Array.isArray(sale.items) && sale.items.length > 0
+    ? sale.items
+    : [{ product_name: sale.product_name, quantity: cantidad, price: productos / cantidad, price_type: sale.price_type, product_id: sale.product_id || null, precio_modificado: !!sale.precio_modificado }];
+  return comisionDeLineas(dbClient, lineas, porcentajeNuevo);
+}
+
 // Id del producto del catálogo que corresponde a un nombre (sin distinguir mayúsculas), o null si es un
 // producto libre. Se guarda en la venta para encontrar el producto aunque después se renombre.
 async function buscarProductoId(dbClient, nombre) {
@@ -184,4 +203,4 @@ async function summarizeLines(dbClient, rawLines, opciones = {}) {
   };
 }
 
-module.exports = { MIN_MAYOR, MIN_MAYOR_MESSAGE, TOLERANCIA_PRECIO, COMISION_ESTANDAR, porcentajeComisionVendedor, fraccionComision, comisionSinCosto, precioDeCatalogo, lookupComisionUnitaria, comisionDeLineas, validateLines, summarizeLines, buscarProductoId, adjuntarProductIds, aplicarPrecios, costoDeLineas };
+module.exports = { MIN_MAYOR, MIN_MAYOR_MESSAGE, TOLERANCIA_PRECIO, COMISION_ESTANDAR, porcentajeComisionVendedor, fraccionComision, comisionSinCosto, precioDeCatalogo, lookupComisionUnitaria, comisionDeLineas, comisionConVendedorNuevo, validateLines, summarizeLines, buscarProductoId, adjuntarProductIds, aplicarPrecios, costoDeLineas };

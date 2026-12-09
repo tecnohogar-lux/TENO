@@ -7,7 +7,7 @@ const IG_CAPTION = 'Síguenos en IG y descubre miles de productos';
 const IG_URL = 'https://www.instagram.com/tecnohogar.cl/';
 
 // Con más productos que estos, la etiqueta no los lista (los nombres largos no caben): pide revisar la venta en el sistema.
-const MAX_PRODUCTOS_EN_ETIQUETA = 3;
+const MAX_PRODUCTOS_EN_ETIQUETA = 2;
 
 export default function LabelCard({ sale }) {
   const lines = saleLines(sale);

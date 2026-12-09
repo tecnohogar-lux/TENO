@@ -4,7 +4,7 @@ const router = express.Router();
 const pool = require('../config/database');
 const { authenticateToken, requireRole } = require('../middleware/auth');
 const { logAudit } = require('../utils/auditLog');
-const { MIN_MAYOR, MIN_MAYOR_MESSAGE, lookupComisionUnitaria, porcentajeComisionVendedor, fraccionComision, comisionSinCosto, precioDeCatalogo, validateLines, summarizeLines, buscarProductoId, costoDeLineas } = require('../utils/saleLines');
+const { MIN_MAYOR, MIN_MAYOR_MESSAGE, lookupComisionUnitaria, porcentajeComisionVendedor, comisionConVendedorNuevo, fraccionComision, comisionSinCosto, precioDeCatalogo, validateLines, summarizeLines, buscarProductoId, costoDeLineas } = require('../utils/saleLines');
 const { buildQrValue } = require('../utils/qrCode');
 const { esSinCobro, conCobroSql, aplicarTipoEnvio } = require('../utils/sinCobro');
 const { PAYMENT_METHODS, validatePaymentBreakdown, normalizePaymentBreakdown, formaPagoCondition } = require('../utils/paymentBreakdown');
@@ -886,6 +886,8 @@ router.put('/:id', authenticateToken, async (req, res) => {
     }
 
     // Solo operador/admin puede reasignar el vendedor de la venta
+    // (Si el formulario manda el mismo vendedor que ya tenía, no es una reasignación.)
+    if (vendor_id && Number(vendor_id) === sale.vendor_id) vendor_id = null;
     if (vendor_id && user.role !== 'vendedor') {
       const vendorCheck = await pool.query(
         `SELECT id FROM users WHERE id = $1 AND role = 'vendedor' AND is_active = true`,
@@ -923,10 +925,14 @@ router.put('/:id', authenticateToken, async (req, res) => {
     //    costo que la venta ya tenía guardado.
     // Los formularios de edición mandan siempre producto, cantidad y precio; por eso se compara con lo
     // guardado y solo se actúa si de verdad cambió.
-    let comision = sale.comision;
-    let costoTotal = sale.costo_total;
     // Porcentaje de comisión del vendedor de la venta (el nuevo si se reasigna); null = estándar, 25%.
     const porcentajeComision = await porcentajeComisionVendedor(pool, vendor_id || sale.vendor_id);
+    // Si se reasigna a otro vendedor, la comisión guardada pasa a su porcentaje (la venta conserva su costo y precio).
+    const comisionBase = vendor_id
+      ? await comisionConVendedorNuevo(pool, sale, await porcentajeComisionVendedor(pool, sale.vendor_id), porcentajeComision)
+      : sale.comision;
+    let comision = comisionBase;
+    let costoTotal = sale.costo_total;
     const cambiaProducto = product_name !== undefined && product_name !== sale.product_name;
     const nuevoProductId = cambiaProducto ? await buscarProductoId(pool, product_name) : (sale.product_id || null);
     const cambiaCantidad = newQuantity !== Number(sale.quantity);
@@ -949,8 +955,8 @@ router.put('/:id', authenticateToken, async (req, res) => {
           // Venta al mayor de un producto sin costo guardado: comisión sobre el monto del producto (precio libre).
           const sinCosto = comisionSinCosto(unitProducto, porcentajeComision);
           comision = sinCosto !== null ? sinCosto * newQuantity : null;
-        } else if (sale.comision !== null && sale.comision !== undefined && Number(sale.quantity) > 0) {
-          comision = Math.round((Number(sale.comision) / Number(sale.quantity)) * newQuantity * 100) / 100;
+        } else if (comisionBase !== null && comisionBase !== undefined && Number(sale.quantity) > 0) {
+          comision = Math.round((Number(comisionBase) / Number(sale.quantity)) * newQuantity * 100) / 100;
         } else {
           // Venta sin comisión guardada (producto libre / sin costo): se calcula sobre el monto del producto.
           const sinCosto = comisionSinCosto(unitProducto, porcentajeComision);
@@ -1385,6 +1391,58 @@ router.put('/:id/payment', authenticateToken, requireAdmin('Solo un admin puede 
   } catch (err) {
     console.error('Error al corregir forma de pago:', err);
     res.status(500).json({ error: 'Error al corregir forma de pago' });
+  }
+});
+
+// ============================================
+// PUT - Cambiar el vendedor de una venta ya registrada (admin, operador o caja). Sirve para corregir una venta
+// anotada a nombre de otro vendedor: la venta pasa al vendedor nuevo y su comisión se le quita al anterior y se le
+// suma al nuevo (los reportes de comisiones se calculan por vendedor de la venta), con el porcentaje del nuevo.
+// ============================================
+router.put('/:id/vendor', authenticateToken, requireManage('Solo admin, operador o caja pueden cambiar el vendedor de una venta'), async (req, res) => {
+  const user = req.user;
+  const { id } = req.params;
+  const vendorId = Number(req.body.vendor_id);
+  if (!Number.isInteger(vendorId) || vendorId <= 0) {
+    return res.status(400).json({ error: 'Selecciona el vendedor al que se asigna la venta' });
+  }
+
+  const dbClient = await pool.connect();
+  try {
+    await dbClient.query('BEGIN');
+    const saleResult = await dbClient.query('SELECT * FROM sales WHERE id = $1 AND deleted_at IS NULL FOR UPDATE', [id]);
+    if (saleResult.rows.length === 0) throw { status: 404, message: 'Venta no encontrada' };
+    const sale = saleResult.rows[0];
+    if (sale.vendor_id === vendorId) throw { status: 400, message: 'La venta ya está asignada a ese vendedor' };
+
+    const vendorCheck = await dbClient.query(`SELECT id FROM users WHERE id = $1 AND role = 'vendedor' AND is_active = true`, [vendorId]);
+    if (vendorCheck.rows.length === 0) throw { status: 400, message: 'Vendedor inválido o inactivo' };
+
+    const porcentajeAnterior = await porcentajeComisionVendedor(dbClient, sale.vendor_id);
+    const porcentajeNuevo = await porcentajeComisionVendedor(dbClient, vendorId);
+    const comision = await comisionConVendedorNuevo(dbClient, sale, porcentajeAnterior, porcentajeNuevo);
+
+    const result = await dbClient.query(
+      `UPDATE sales SET vendor_id = $1, comision = $2, updated_at = CURRENT_TIMESTAMP WHERE id = $3 RETURNING *`,
+      [vendorId, comision, id]
+    );
+    await dbClient.query('COMMIT');
+
+    await logAudit({
+      userId: user.id, action: 'reasignar_vendedor', tableName: 'sales', recordId: Number(id),
+      oldValues: { vendor_id: sale.vendor_id, comision: sale.comision },
+      newValues: { vendor_id: result.rows[0].vendor_id, comision: result.rows[0].comision },
+    });
+    await recalcularCierresQueContienen(sale.created_at, user.id);
+
+    res.json({ message: 'Vendedor de la venta actualizado', sale: result.rows[0] });
+  } catch (err) {
+    await dbClient.query('ROLLBACK').catch(() => {});
+    if (err.status) return res.status(err.status).json({ error: err.message });
+    console.error('Error al cambiar el vendedor de la venta:', err);
+    res.status(500).json({ error: 'Error al cambiar el vendedor de la venta' });
+  } finally {
+    dbClient.release();
   }
 });
 

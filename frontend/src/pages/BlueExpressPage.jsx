@@ -1,4 +1,5 @@
 import BotonCopiarEtiqueta from '../components/BotonCopiarEtiqueta';
+import ProductosDeVenta from '../components/ProductosDeVenta';
 import { textoEtiquetaVenta } from '../utils/etiquetaTexto';
 import { lineaParaEnviar } from '../utils/precioLinea';
 import { useEffect, useMemo, useState } from 'react';
@@ -589,7 +590,7 @@ export default function BlueExpressPage() {
             {editingSale.items ? (
               <div className="form-field">
                 <label>Productos</label>
-                <div style={{ fontSize: 14, lineHeight: 1.5 }}>{editingSale.product_name}</div>
+                <ProductosDeVenta sale={editingSale} />
                 <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 4 }}>
                   Este envío tiene varios productos con su propio tipo de precio; no se pueden editar aquí.
                 </div>

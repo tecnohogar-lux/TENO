@@ -1,8 +1,10 @@
-import { useMemo } from 'react';
+import { useMemo, useState } from 'react';
+import CambiarVendedorModal from './CambiarVendedorModal';
 import Badge from './Badge';
 import TablaCompacta from './TablaCompacta';
 import VistaToggle from './VistaToggle';
 import useFetch from '../hooks/useFetch';
+import useAuth from '../hooks/useAuth';
 import useVistaCompacta from '../hooks/useVistaCompacta';
 import { formatCurrency, formatHora as hora } from '../utils/format';
 import { PAYMENT_METHODS, paymentBreakdownLines, paymentMethodLabel } from '../utils/labels';
@@ -26,9 +28,12 @@ function pagoTexto(v) {
 // Ventas registradas en Caja durante el día en curso (tienda, retiros cobrados y envíos prepagados).
 // Los deliveries no pasan por caja y no aparecen aquí. `refreshKey` cambia cada vez que se registra una venta.
 export default function VentasCajaHoy({ refreshKey = 0 }) {
-  const { data, loading, error } = useFetch(`/api/caja/ventas-hoy?r=${refreshKey}`, { deps: [refreshKey] });
+  const { user } = useAuth();
+  const { data, loading, error, refetch } = useFetch(`/api/caja/ventas-hoy?r=${refreshKey}`, { deps: [refreshKey] });
   const [compacta, cambiarVista] = useVistaCompacta('teno_caja_vista');
   const ventas = data?.ventas || [];
+  const [ventaVendedor, setVentaVendedor] = useState(null);
+  const puedeCambiarVendedor = user.role === 'admin' || user.role === 'operador' || user.role === 'caja';
 
   // Cuánto entró hoy por cada forma de pago (el pago mixto aporta a cada una su parte).
   const porPago = useMemo(() => {
@@ -67,7 +72,7 @@ export default function VentasCajaHoy({ refreshKey = 0 }) {
 
       {data && compacta && (
         <div className="card" style={{ padding: 20 }}>
-          <TablaCompacta rows={ventas} vacio="Todavía no hay ventas en caja hoy" conTotal />
+          <TablaCompacta rows={ventas} vacio="Todavía no hay ventas en caja hoy" conTotal onCambiarVendedor={puedeCambiarVendedor ? setVentaVendedor : undefined} />
         </div>
       )}
 
@@ -77,12 +82,12 @@ export default function VentasCajaHoy({ refreshKey = 0 }) {
             <table className="responsive-stack tabla-fija">
               <thead>
                 <tr>
-                  <th>N°</th><th>Hora</th><th>Cliente</th><th>Vendedor</th><th>Productos</th><th>Tipo</th><th>Total</th><th>Pago</th><th>Registró</th>
+                  <th>N°</th><th>Hora</th><th>Cliente</th><th>Vendedor</th><th>Productos</th><th>Tipo</th><th>Total</th><th>Pago</th><th>Registró</th>{puedeCambiarVendedor && <th></th>}
                 </tr>
               </thead>
               <tbody>
                 {ventas.length === 0 ? (
-                  <tr><td colSpan={9} style={{ color: 'var(--color-text-muted)' }}>Todavía no hay ventas en caja hoy</td></tr>
+                  <tr><td colSpan={puedeCambiarVendedor ? 10 : 9} style={{ color: 'var(--color-text-muted)' }}>Todavía no hay ventas en caja hoy</td></tr>
                 ) : ventas.map((v) => {
                   const t = tipoVenta(v);
                   return (
@@ -101,6 +106,13 @@ export default function VentasCajaHoy({ refreshKey = 0 }) {
                         )}
                       </td>
                       <td data-label="Registró" style={{ fontSize: 13 }}>{v.registered_by_name || '-'}</td>
+                      {puedeCambiarVendedor && (
+                        <td>
+                          <button className="btn btn-secondary" style={{ padding: '6px 10px', fontSize: 12, whiteSpace: 'nowrap' }} onClick={() => setVentaVendedor(v)}>
+                            Cambiar vendedor
+                          </button>
+                        </td>
+                      )}
                     </tr>
                   );
                 })}
@@ -108,6 +120,9 @@ export default function VentasCajaHoy({ refreshKey = 0 }) {
             </table>
           </div>
         </div>
+      )}
+      {ventaVendedor && (
+        <CambiarVendedorModal sale={ventaVendedor} onClose={() => setVentaVendedor(null)} onDone={() => { setVentaVendedor(null); refetch(); }} />
       )}
     </section>
   );

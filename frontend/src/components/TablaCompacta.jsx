@@ -26,8 +26,9 @@ function diaMes(value) {
 // rows: cualquier lista con client_name, vendor_name, created_at y (items o product_name).
 // conEstado: agrega el estado del envío (Delivery Santiago) entre el producto y la fecha.
 // conTotal: agrega el total de la venta y muestra la hora en vez del día/mes (ventas de caja de hoy).
+// onCambiarVendedor: si se pasa, el nombre del vendedor es un botón que lo llama con la venta.
 // Memorizada: no se vuelve a dibujar mientras `rows` no cambie (por ejemplo, al escribir en un formulario de la página).
-function TablaCompacta({ rows, vacio = 'Sin registros', conEstado = false, conTotal = false }) {
+function TablaCompacta({ rows, vacio = 'Sin registros', conEstado = false, conTotal = false, onCambiarVendedor }) {
   const columnaExtra = conEstado || conTotal;
   const columnas = columnaExtra ? 5 : 4;
   return (
@@ -56,7 +57,11 @@ function TablaCompacta({ rows, vacio = 'Sin registros', conEstado = false, conTo
             return (
               <tr key={r.id} className={conEstado && esReprogramadoPendiente(r) ? 'fila-reprogramada' : undefined}>
                 <td data-label="Cliente">{r.client_name}</td>
-                <td data-label="Vendedor">{r.vendor_name}</td>
+                <td data-label="Vendedor">
+                  {onCambiarVendedor ? (
+                    <button type="button" className="link-vendedor" title="Cambiar vendedor" onClick={() => onCambiarVendedor(r)}>{r.vendor_name}</button>
+                  ) : r.vendor_name}
+                </td>
                 <td data-label="Producto" title={detalle}>
                   <span className="pc-corto">{p.corto}</span>
                   <span className="pc-largo">{p.largo}</span>

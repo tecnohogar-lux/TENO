@@ -1,7 +1,7 @@
 import BotonCopiarEtiqueta from '../components/BotonCopiarEtiqueta';
 import { textoEtiquetaVenta } from '../utils/etiquetaTexto';
-import { useMemo, useState } from 'react';
-import SearchableSelect from '../components/SearchableSelect';
+import { useState } from 'react';
+import CambiarVendedorModal from '../components/CambiarVendedorModal';
 import Layout from '../components/Layout';
 import Badge from '../components/Badge';
 import MetricsCard from '../components/MetricsCard';
@@ -65,37 +65,7 @@ export default function SalesPage() {
   const [actionError, setActionError] = useState('');
   const [detailSale, setDetailSale] = useState(null);
 
-  // Cambiar el vendedor de una venta ya registrada (la comisión pasa de un vendedor al otro).
-  const { data: usersData } = useFetch('/api/users', { enabled: canManage });
-  const vendorOptions = useMemo(
-    () => (usersData?.users || []).filter((u) => u.role === 'vendedor' && u.is_active).map((u) => ({ value: u.id, label: u.name })),
-    [usersData]
-  );
   const [vendorSale, setVendorSale] = useState(null);
-  const [nuevoVendedor, setNuevoVendedor] = useState('');
-  const [vendorError, setVendorError] = useState('');
-  const [guardandoVendedor, setGuardandoVendedor] = useState(false);
-
-  function abrirCambioVendedor(sale) {
-    setVendorSale(sale);
-    setNuevoVendedor('');
-    setVendorError('');
-  }
-
-  async function guardarCambioVendedor(e) {
-    e.preventDefault();
-    if (!nuevoVendedor) return setVendorError('Selecciona el vendedor al que se asigna la venta');
-    setGuardandoVendedor(true);
-    setVendorError('');
-    const result = await put(`/api/sales/${vendorSale.id}/vendor`, { vendor_id: Number(nuevoVendedor) });
-    setGuardandoVendedor(false);
-    if (result.success) {
-      setVendorSale(null);
-      refetch();
-    } else {
-      setVendorError(result.error || 'No se pudo cambiar el vendedor');
-    }
-  }
 
   function buscarTexto(texto) {
     setSearch(texto);
@@ -277,7 +247,7 @@ export default function SalesPage() {
                           WhatsApp
                         </button>
                         {canManage && (
-                          <button className="btn btn-secondary" style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => abrirCambioVendedor(s)}>
+                          <button className="btn btn-secondary" style={{ padding: '6px 10px', fontSize: 12 }} onClick={() => setVendorSale(s)}>
                             Cambiar vendedor
                           </button>
                         )}
@@ -387,40 +357,7 @@ export default function SalesPage() {
       )}
 
       {vendorSale && (
-        <div className="modal-overlay" onClick={() => !guardandoVendedor && setVendorSale(null)}>
-          <form className="modal-panel" style={{ width: 440, maxHeight: '85vh', overflowY: 'auto' }} onClick={(e) => e.stopPropagation()} onSubmit={guardarCambioVendedor}>
-            <h3 style={{ margin: '0 0 4px', fontSize: 17 }}>Cambiar vendedor</h3>
-            <div style={{ fontSize: 13, color: 'var(--color-text-muted)', marginBottom: 16 }}>
-              Venta #{vendorSale.id} · {vendorSale.client_name} · {saleProductLabel(vendorSale)}
-            </div>
-            {vendorError && <div className="alert alert-error">{vendorError}</div>}
-            <div className="form-field">
-              <label>Vendedor actual</label>
-              <input value={vendorSale.vendor_name || ''} disabled />
-            </div>
-            <div className="form-field">
-              <label>Nuevo vendedor</label>
-              <SearchableSelect
-                value={nuevoVendedor}
-                onChange={setNuevoVendedor}
-                options={vendorOptions.filter((o) => o.value !== vendorSale.vendor_id)}
-                placeholder="Selecciona un vendedor"
-              />
-            </div>
-            {vendorSale.comision !== null && vendorSale.comision !== undefined && !isSinCobro(vendorSale) && (
-              <div style={{ fontSize: 13, color: 'var(--color-text-muted)', lineHeight: 1.5, marginBottom: 16 }}>
-                La comisión de esta venta ({formatCurrency(vendorSale.comision)}) se le quita a {vendorSale.vendor_name} y se le suma al nuevo
-                vendedor. Si tiene otro porcentaje de comisión, el monto se ajusta a ese porcentaje.
-              </div>
-            )}
-            <div style={{ display: 'flex', gap: 8 }}>
-              <button type="button" className="btn btn-secondary" style={{ flex: 1 }} onClick={() => setVendorSale(null)} disabled={guardandoVendedor}>Cancelar</button>
-              <button type="submit" className="btn btn-primary" style={{ flex: 1 }} disabled={guardandoVendedor || !nuevoVendedor}>
-                {guardandoVendedor ? 'Guardando...' : 'Cambiar vendedor'}
-              </button>
-            </div>
-          </form>
-        </div>
+        <CambiarVendedorModal sale={vendorSale} onClose={() => setVendorSale(null)} onDone={() => { setVendorSale(null); refetch(); }} />
       )}
 
       {confirmDialog}

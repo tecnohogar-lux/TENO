@@ -18,7 +18,7 @@ router.get('/ventas-hoy', authenticateToken, requireRole(['operador', 'admin', '
   try {
     const result = await pool.query(
       `SELECT s.id, s.tipo_venta, s.retiro_id, s.product_name, s.items, s.quantity, s.total, s.status,
-              s.payment_method, s.payment_breakdown, s.transferencia_verificada, s.created_at,
+              s.payment_method, s.payment_breakdown, s.transferencia_verificada, s.created_at, s.vendor_id, s.comision,
               u.name AS vendor_name, c.name AS client_name, ru.name AS registered_by_name
        FROM sales s
        JOIN users u ON s.vendor_id = u.id

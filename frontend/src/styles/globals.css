@@ -1192,6 +1192,8 @@ tbody tr:hover {
    título del producto usa todo el espacio sobrante, cortándose con "..." solo donde ya no cabe. */
 .tabla-compacta .pc-largo { display: none; }
 .tabla-compacta .pc-extra { margin-left: 4px; font-weight: 600; }
+.tabla-compacta .link-vendedor { all: unset; cursor: pointer; color: var(--color-primary, inherit); text-decoration: underline dotted; text-underline-offset: 3px; padding: 12px 8px; margin: -12px -8px; }
+.tabla-compacta .link-vendedor:focus-visible { outline: 2px solid var(--color-primary, currentColor); outline-offset: 2px; }
 
 @media (max-width: 768px) {
   .tabla-compacta,

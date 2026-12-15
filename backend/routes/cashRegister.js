@@ -11,6 +11,7 @@ const { conCobroSql } = require('../utils/sinCobro');
 const { cuentaEnCaja } = require('../utils/cajaFiltros');
 const { obtenerTotalesPorFormaPago, calcularTotales, recalcularCierre } = require('../utils/cierreCaja');
 const { condicionBusqueda } = require('../utils/busqueda');
+const { gananciasDeCierres } = require('../utils/gananciaCierre');
 
 const requireAdminOperador = requireRole(['admin', 'operador', 'caja'], 'No tienes permiso para acceder a Apertura/Cierre de Caja');
 const requireAdmin = requireRole(['admin'], 'Solo un admin puede corregir cierres de caja');
@@ -218,12 +219,19 @@ router.get('/history', authenticateToken, requireAdminOperador, async (req, res)
 
     const result = await pool.query(query, params);
 
+    // La ganancia sale de los costos: solo la reciben admin y operador.
+    let cierres = result.rows;
+    if (['admin', 'operador'].includes(req.user.role)) {
+      const ganancias = await gananciasDeCierres(cierres.map((c) => c.id));
+      cierres = cierres.map((c) => ({ ...c, ganancia: ganancias.get(c.id) }));
+    }
+
     res.json({
       total,
       page: pageNum || 1,
       limit: limitNum || total,
       totalPages: limitNum ? Math.max(Math.ceil(total / limitNum), 1) : 1,
-      cierres: result.rows
+      cierres
     });
 
   } catch (err) {

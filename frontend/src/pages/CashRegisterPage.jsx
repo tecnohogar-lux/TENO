@@ -22,6 +22,7 @@ function buildQuery(filters) {
 export default function CashRegisterPage() {
   const { user } = useAuth();
   const isAdmin = user.role === 'admin';
+  const verGanancia = isAdmin || user.role === 'operador';
   const { data: currentData, loading: loadingCurrent, error: errorCurrent, refetch: refetchCurrent } = useFetch('/api/cash-register/current');
   const { post, loading: opening, error: openError } = useApi();
   const { post: closePost, loading: closing, error: closeError } = useApi();
@@ -355,6 +356,11 @@ export default function CashRegisterPage() {
       <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'flex-end', flexWrap: 'wrap', gap: 12, margin: '0 0 12px' }}>
         <div>
           <h3 style={{ margin: 0, fontSize: 15 }}>Historial de cierres</h3>
+          {verGanancia && (
+            <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 2 }}>
+              Ganancia = precio de venta - costo - comisión del vendedor. No resta gastos ni incluye el valor del envío.
+            </div>
+          )}
           {isAdmin && (
             <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginTop: 2 }}>
               Como admin puedes abrir cualquier cierre para ver sus transacciones y corregir errores.
@@ -373,6 +379,7 @@ export default function CashRegisterPage() {
       </div>
       {historyData && (
         <div className="card" style={{ padding: 20 }}>
+          <div className="tabla-scroll" style={{ overflowX: 'auto' }}>
           <table className="responsive-stack">
             <thead>
               <tr>
@@ -380,6 +387,7 @@ export default function CashRegisterPage() {
                 <th>Cierre</th>
                 <th>Responsable</th>
                 <th>Total vendido</th>
+                {verGanancia && <th>Ganancia</th>}
                 <th>Saldo real</th>
                 <th>Diferencia</th>
                 {isAdmin && <th>Acciones</th>}
@@ -388,7 +396,7 @@ export default function CashRegisterPage() {
             <tbody>
               {historyData.cierres.length === 0 ? (
                 <tr>
-                  <td colSpan={isAdmin ? 7 : 6} style={{ color: 'var(--color-text-muted)' }}>
+                  <td colSpan={6 + (isAdmin ? 1 : 0) + (verGanancia ? 1 : 0)} style={{ color: 'var(--color-text-muted)' }}>
                     {rangeQuery ? 'Sin cierres en ese rango de fechas' : 'Sin cierres registrados todavía'}
                   </td>
                 </tr>
@@ -398,9 +406,28 @@ export default function CashRegisterPage() {
                     <td data-label="Apertura">{formatDate(c.opened_at)}</td>
                     <td data-label="Cierre">{formatDate(c.closed_at)}</td>
                     <td data-label="Responsable">{c.closed_by_name || '-'}</td>
-                    <td data-label="Total vendido">{formatCurrency(c.total_vendido)}</td>
-                    <td data-label="Saldo real">{formatCurrency(c.saldo_real)}</td>
-                    <td data-label="Diferencia" style={{ color: Number(c.diferencia) === 0 ? 'var(--color-success)' : 'var(--color-danger)' }}>
+                    <td data-label="Total vendido" style={{ whiteSpace: 'nowrap' }}>{formatCurrency(c.total_vendido)}</td>
+                    {verGanancia && (
+                      <td data-label="Ganancia">
+                        {c.ganancia && (
+                          <div>
+                            <strong>{formatCurrency(c.ganancia.monto)}</strong>
+                            <div style={{ fontSize: 11, color: 'var(--color-text-muted)', whiteSpace: 'nowrap' }}>
+                              <div>Venta {formatCurrency(c.ganancia.vendido)}</div>
+                              <div>Costo -{formatCurrency(c.ganancia.costo)}</div>
+                              <div>Comisión -{formatCurrency(c.ganancia.comision)}</div>
+                            </div>
+                            {c.ganancia.sin_costo > 0 && (
+                              <div style={{ fontSize: 11, color: 'var(--color-warning)' }}>
+                                Sin costo: {formatCurrency(c.ganancia.sin_costo)} no incluidos
+                              </div>
+                            )}
+                          </div>
+                        )}
+                      </td>
+                    )}
+                    <td data-label="Saldo real" style={{ whiteSpace: 'nowrap' }}>{formatCurrency(c.saldo_real)}</td>
+                    <td data-label="Diferencia" style={{ whiteSpace: 'nowrap', color: Number(c.diferencia) === 0 ? 'var(--color-success)' : 'var(--color-danger)' }}>
                       {formatCurrency(c.diferencia)}
                     </td>
                     {isAdmin && (
@@ -415,6 +442,7 @@ export default function CashRegisterPage() {
               )}
             </tbody>
           </table>
+          </div>
           <Pagination page={historyData.page} totalPages={historyData.totalPages} total={historyData.total} onPageChange={setHistoryPage} />
         </div>
       )}

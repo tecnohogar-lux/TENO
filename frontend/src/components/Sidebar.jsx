@@ -72,7 +72,6 @@ const MODULE_GROUPS = [
     color: 'administracion',
     items: [
       { path: '/recepcion-pagos', label: 'Recepción de Pagos', roles: ['admin'] },
-      { path: '/fotos-entregas', label: 'Fotos de entregas', roles: ['admin'] },
       { path: '/avisos', label: 'Avisos', roles: ['admin'] },
       { path: '/users', label: 'Usuarios', roles: ['admin'] },
       { path: '/trash', label: 'Papelera', roles: ['admin'] },

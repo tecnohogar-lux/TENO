@@ -16,7 +16,6 @@ const RetiroTiendaPage = lazy(() => import('./pages/RetiroTiendaPage'));
 const ShippingPage = lazy(() => import('./pages/ShippingPage'));
 const BlueExpressPage = lazy(() => import('./pages/BlueExpressPage'));
 const CouriersPage = lazy(() => import('./pages/CouriersPage'));
-const FotosEntregasPage = lazy(() => import('./pages/FotosEntregasPage'));
 const AvisosPage = lazy(() => import('./pages/AvisosPage'));
 const ScanPage = lazy(() => import('./pages/ScanPage'));
 const RecepcionPagosPage = lazy(() => import('./pages/RecepcionPagosPage'));
@@ -78,7 +77,6 @@ export default function App() {
         <Route path="/shipping" element={<ProtectedRoute roles={[...STAFF_ROLES, 'escaneo']}><ShippingPage /></ProtectedRoute>} />
         <Route path="/envios-regiones" element={<ProtectedRoute roles={STAFF_ROLES}><BlueExpressPage /></ProtectedRoute>} />
         <Route path="/couriers" element={<ProtectedRoute roles={ADMIN_OPERADOR}><CouriersPage /></ProtectedRoute>} />
-        <Route path="/fotos-entregas" element={<ProtectedRoute roles={['admin']}><FotosEntregasPage /></ProtectedRoute>} />
         <Route path="/avisos" element={<ProtectedRoute roles={['admin']}><AvisosPage /></ProtectedRoute>} />
         <Route path="/scan" element={<ProtectedRoute roles={['operador', 'admin', 'escaneo', 'caja']}><ScanPage /></ProtectedRoute>} />
         <Route path="/products" element={<ProtectedRoute roles={STAFF_ROLES}><ProductsPage /></ProtectedRoute>} />

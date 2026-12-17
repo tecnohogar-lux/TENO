@@ -1,0 +1,44 @@
+/* Consolidado mensual: un panel por mes con tres columnas (tienda y caja, delivery y envíos, total). */
+.cm-cabecera { display: flex; justify-content: space-between; align-items: flex-start; gap: 16px; flex-wrap: wrap; margin-bottom: 20px; }
+.cm-nota { margin: 0; max-width: 62ch; font-size: 13px; line-height: 1.5; color: var(--color-text-muted); }
+.cm-anio { display: flex; align-items: center; gap: 8px; font-size: 13px; font-weight: 500; }
+.cm-anio select { min-width: 96px; }
+
+.cm-panel {
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: 12px;
+  padding: 16px 20px 14px;
+  margin-bottom: 14px;
+}
+.cm-anual { border-color: var(--color-primary); }
+
+.cm-panel__titulo { display: flex; justify-content: space-between; align-items: baseline; gap: 12px; flex-wrap: wrap; margin-bottom: 8px; }
+.cm-panel__titulo h2 { margin: 0; font-size: 17px; font-weight: 700; display: flex; align-items: baseline; gap: 8px; }
+.cm-panel__cifra { font-size: 26px; font-weight: 800; letter-spacing: -0.01em; font-variant-numeric: tabular-nums; }
+.cm-panel__cifra small { margin-left: 6px; font-size: 12px; font-weight: 500; letter-spacing: 0; color: var(--color-text-muted); }
+.cm-curso { font-size: 12px; font-weight: 500; color: var(--color-accent-text); background: var(--color-accent-light); padding: 2px 8px; border-radius: 999px; }
+
+.cm-tabla { width: 100%; border-collapse: collapse; font-variant-numeric: tabular-nums; }
+.cm-tabla th, .cm-tabla td { padding: 8px 0; text-align: right; white-space: nowrap; font-size: 14px; border-bottom: 1px solid var(--color-border); }
+.cm-tabla thead th { font-size: 12px; font-weight: 500; color: var(--color-text-muted); white-space: normal; vertical-align: bottom; padding-left: 12px; }
+.cm-tabla tbody th { text-align: left; font-weight: 500; padding-right: 12px; }
+.cm-tabla td { padding-left: 12px; }
+.cm-tabla .cm-total { font-weight: 700; }
+.cm-tabla tbody tr:last-child th, .cm-tabla tbody tr:last-child td { border-bottom: 0; }
+.cm-ganancia th, .cm-ganancia td { font-weight: 800 !important; border-top: 2px solid var(--color-border); font-size: 15px; }
+
+.cm-aviso { margin: 10px 0 0; font-size: 12px; color: var(--color-warning); }
+
+.sr-only { position: absolute; width: 1px; height: 1px; overflow: hidden; clip: rect(0 0 0 0); white-space: nowrap; }
+
+@media (max-width: 768px) {
+  .cm-panel { padding: 12px 12px 10px; }
+  .cm-panel__cifra { font-size: 22px; }
+  .cm-tabla th, .cm-tabla td { font-size: 12.5px; padding-top: 7px; padding-bottom: 7px; }
+  .cm-tabla thead th { padding-left: 6px; font-size: 11px; }
+  .cm-tabla td { padding-left: 6px; }
+  .cm-tabla tbody th { padding-right: 6px; }
+  .cm-ganancia th, .cm-ganancia td { font-size: 13.5px; }
+  .cm-anio select { min-height: 44px; font-size: 16px; }
+}

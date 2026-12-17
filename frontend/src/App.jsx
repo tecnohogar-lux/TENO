@@ -24,6 +24,7 @@ const TrashPage = lazy(() => import('./pages/TrashPage'));
 const AuditPage = lazy(() => import('./pages/AuditPage'));
 const ProductsPage = lazy(() => import('./pages/ProductsPage'));
 const ReportsPage = lazy(() => import('./pages/ReportsPage'));
+const ConsolidadoMensualPage = lazy(() => import('./pages/ConsolidadoMensualPage'));
 const UsersPage = lazy(() => import('./pages/UsersPage'));
 const PreferencesPage = lazy(() => import('./pages/PreferencesPage'));
 const NoticiasPage = lazy(() => import('./pages/NoticiasPage'));
@@ -93,6 +94,7 @@ export default function App() {
         <Route path="/users" element={<ProtectedRoute roles={['admin']}><UsersPage /></ProtectedRoute>} />
         <Route path="/recepcion-pagos" element={<ProtectedRoute roles={['admin']}><RecepcionPagosPage /></ProtectedRoute>} />
         <Route path="/trash" element={<ProtectedRoute roles={['admin']}><TrashPage /></ProtectedRoute>} />
+        <Route path="/consolidado-mensual" element={<ProtectedRoute roles={['operador', 'admin']}><ConsolidadoMensualPage /></ProtectedRoute>} />
         <Route path="/audit" element={<ProtectedRoute roles={['admin']}><AuditPage /></ProtectedRoute>} />
         <Route path="/preferences" element={<ProtectedRoute roles={STAFF_ROLES}><PreferencesPage /></ProtectedRoute>} />
 

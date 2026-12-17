@@ -5,6 +5,7 @@ import './styles/globals.css';
 import './styles/sistema.css';
 import './styles/formulario-etiqueta.css';
 import './styles/dashboard.css';
+import './styles/consolidado.css';
 import { applyTheme } from './utils/theme';
 
 try {

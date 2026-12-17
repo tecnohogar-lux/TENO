@@ -33,6 +33,7 @@ const retirosTiendaRoutes = require('./routes/retirosTienda');
 const couriersRoutes = require('./routes/couriers');
 const recepcionPagosRoutes = require('./routes/recepcionPagos');
 const fotosEntregasRoutes = require('./routes/fotosEntregas');
+const consolidadoRoutes = require('./routes/consolidado');
 
 // Crear aplicación
 const app = express();
@@ -77,6 +78,7 @@ app.use('/api/retiros-tienda', retirosTiendaRoutes);
 app.use('/api/couriers', couriersRoutes);
 app.use('/api/recepcion-pagos', recepcionPagosRoutes);
 app.use('/api/fotos-entregas', fotosEntregasRoutes);
+app.use('/api/consolidado-mensual', consolidadoRoutes);
 
 // ============================================
 // RUTAS DE PRUEBA

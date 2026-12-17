@@ -17,6 +17,9 @@ import TagPrecioModificado from '../components/TagPrecioModificado';
 
 // Cada filtro admite varias opciones a la vez (dentro de un filtro basta con cumplir una; entre filtros
 // distintos se deben cumplir todos). `fechas` son rangos { desde, hasta } y días sueltos (desde = hasta).
+// Cómo se nombra cada opción de "Filtrar por" en el resumen de filtros del Excel.
+const FECHA_POR_ROTULO = { creacion: 'fecha de creación de la venta', registro: 'fecha de registro', envio: 'fecha de envío' };
+
 const emptyFilters = { fechas: [], nombre: '', producto: [], vendedor: [], cliente: [], canal: [], tipoPrecio: [], formaPago: [], courier: [] };
 
 const CANAL_OPTIONS = [
@@ -65,7 +68,8 @@ export default function ReportsPage() {
   const [diaNuevo, setDiaNuevo] = useState('');
   // Orden de la vista previa y del Excel por fecha de ingreso: 'nuevo' = del más nuevo al más viejo.
   const [orden, setOrden] = useState('nuevo');
-  // Qué fecha usan los filtros de fechas: la de creación de la venta o la de salida del paquete (en camino / retirado).
+  // Qué fecha usan los filtros de fechas: la de creación de la venta, la de registro (en un retiro en tienda, el día en que
+  // se registró el retiro; es la columna "Fecha de ingreso") o la de salida del paquete (en camino / retirado).
   const [fechaPor, setFechaPor] = useState('creacion');
 
   const { get: getComisiones, loading: loadingComisiones, error: comisionesError } = useApi();
@@ -146,7 +150,7 @@ export default function ReportsPage() {
       }));
       rows = rows.filter((s) => {
         // Por fecha de envío, lo que aún no salió (sin fecha) no entra.
-        const fecha = fechaPor === 'envio' ? fechaSalida(s) : s.created_at;
+        const fecha = fechaPor === 'envio' ? fechaSalida(s) : (fechaPor === 'registro' ? fechaRegistro(s) : s.created_at);
         if (!fecha) return false;
         const d = new Date(fecha);
         return tramos.some((t) => (!t.desde || d >= t.desde) && (!t.hasta || d <= t.hasta));
@@ -243,7 +247,7 @@ export default function ReportsPage() {
   const resumenFiltros = useMemo(() => {
     const nombresCourier = filters.courier.map((id) => (id === SIN_COURIER ? 'Envíos sin courier asignado' : (couriers.find((c) => c.id === id)?.name || id)));
     const lista = [
-      [fechaPor === 'envio' ? 'Fechas (por fecha de envío)' : 'Fechas (por fecha de creación)', filters.fechas.map(etiquetaFecha)],
+      [`Fechas (por ${FECHA_POR_ROTULO[fechaPor]})`, filters.fechas.map(etiquetaFecha)],
       ['Canal', filters.canal.map((v) => CANAL_OPTIONS.find((o) => o.value === v)?.label || v)],
       ['Forma de pago', filters.formaPago.map(paymentMethodLabel)],
       ['Tipo de precio', filters.tipoPrecio.map((v) => TIPO_PRECIO_OPTIONS.find((o) => o.value === v)?.label || v)],
@@ -606,7 +610,8 @@ export default function ReportsPage() {
               <div>
                 <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 2 }}>Filtrar por</div>
                 <select value={fechaPor} onChange={(e) => setFechaPor(e.target.value)}>
-                  <option value="creacion">Fecha de creación</option>
+                  <option value="creacion">Fecha de creación de la venta</option>
+                  <option value="registro">Fecha de registro (retiro en tienda: día del registro)</option>
                   <option value="envio">Fecha de envío (en camino / retirado)</option>
                 </select>
               </div>

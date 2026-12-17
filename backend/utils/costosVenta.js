@@ -24,8 +24,8 @@ function costoUnitarioGuardado(v) {
 // Agrega a cada venta:
 //  - `costo_total` (costo unitario x cantidad, sumado por línea). Se usa el costo que la venta guardó al crearse
 //    (sales.costo_total): no cambia si después sube o baja el costo del producto. Solo las ventas sin costo
-//    guardado se calculan con el costo actual del catálogo. Si alguna línea no está en el catálogo o no tiene
-//    costo cargado, queda null (un costo parcial confundiría).
+//    guardado se calculan con el costo actual del catálogo. En una venta con productos que tienen costo y otros que
+//    no (escritos a mano o sin costo cargado) es la suma de los que sí lo tienen; null si ninguno lo tiene.
 //  - `costos_lineas`: costo unitario de cada producto de la venta, en el mismo orden que sus líneas (null si no se
 //    conoce), para el detalle por producto del Excel. En una venta de un solo producto con costo guardado es el
 //    costo guardado; en una de varios productos es el costo actual del catálogo de cada uno.
@@ -69,7 +69,7 @@ async function agregarCostos(ventas) {
   const costoActual = (l) => {
     const p = producto(l);
     const unitario = p ? (l.price_type === 'sol' && p.costo_tienda !== null ? p.costo_tienda : p.costo) : null;
-    return unitario === null || unitario === undefined ? null : parseFloat(unitario);
+    return Number(unitario) > 0 ? Number(unitario) : null; // sin costo cargado (o en 0) = desconocido
   };
 
   return ventas.map((v) => {
@@ -78,8 +78,8 @@ async function agregarCostos(ventas) {
     const costos_lineas = guardado !== null ? [guardado] : lineas.map(costoActual);
 
     if (v.costo_total !== null && v.costo_total !== undefined) return { ...v, costo_total: parseFloat(v.costo_total), costos_lineas };
-    if (costos_lineas.some((c) => c === null)) return { ...v, costo_total: null, costos_lineas };
-    const total = lineas.reduce((acc, l, i) => acc + costos_lineas[i] * Number(l.quantity), 0);
+    if (costos_lineas.every((c) => c === null)) return { ...v, costo_total: null, costos_lineas };
+    const total = lineas.reduce((acc, l, i) => acc + (costos_lineas[i] ?? 0) * Number(l.quantity), 0);
     return { ...v, costo_total: Math.round(total * 100) / 100, costos_lineas };
   });
 }

@@ -10,7 +10,7 @@ import { formatCurrency, formatDate } from '../utils/format';
 import { SALE_STATUS_LABELS, DELIVERY_STATUS_LABELS, TIPO_VENTA_LABELS, saleStatusLabel, deliveryStatusLabel, tipoVentaLabel, paymentMethodLabel, paymentBreakdownLines, PAYMENT_METHODS, isSinCobro } from '../utils/labels';
 import { PRICE_TYPE_LABELS, priceTypeLabel } from '../utils/priceType';
 import { cuentaParaComision, comisionContada } from '../utils/comisiones';
-import { fechaSalida, fechaEntrega } from '../utils/fechas';
+import { fechaEnvio, fechaEntrega } from '../utils/fechas';
 import FiltrosReporte, { etiquetaFecha, fechasActivas } from '../components/FiltrosReporte';
 import { normalizarTexto } from '../utils/texto';
 import TagPrecioModificado from '../components/TagPrecioModificado';
@@ -64,8 +64,8 @@ export default function ReportsPage() {
   const [rango, setRango] = useState({ desde: '', hasta: '' }); // período puesto en los campos Desde / Hasta
   // Orden de la vista previa y del Excel por fecha de ingreso: 'nuevo' = del más nuevo al más viejo.
   const [orden, setOrden] = useState('nuevo');
-  // Qué fecha usan los filtros de fechas: la de registro de la venta (en un retiro, la de Caja), la de salida del
-  // paquete (en camino / retirado) o la de entrega.
+  // Qué fecha usan los filtros de fechas: la de registro de la venta (en tienda, la de Caja), la de envío del paquete
+  // o la de su entrega.
   const [fechaPor, setFechaPor] = useState('registro');
 
   const { get: getComisiones, loading: loadingComisiones, error: comisionesError } = useApi();
@@ -147,8 +147,8 @@ export default function ReportsPage() {
         hasta: f.hasta ? parseLocalDayBoundary(f.hasta, true) : null,
       }));
       rows = rows.filter((s) => {
-        // Por fecha de envío o de entrega, lo que aún no salió o no se entregó (sin fecha) no entra.
-        const fecha = { registro: fechaRegistroVenta, envio: fechaSalida, entrega: fechaEntrega }[fechaPor](s);
+        // Por fecha de envío o de entrega solo entran paquetes ya enviados o entregados.
+        const fecha = { registro: fechaRegistroVenta, envio: fechaEnvio, entrega: fechaEntrega }[fechaPor](s);
         if (!fecha) return false;
         const d = new Date(fecha);
         return tramos.some((t) => (!t.desde || d >= t.desde) && (!t.hasta || d <= t.hasta));
@@ -294,7 +294,7 @@ export default function ReportsPage() {
         { titulo: 'Tipo de precio', valor: (s) => priceTypeLabel(s.price_type) },
         // ---- resto de la información
         { titulo: 'Delivery', valor: (s) => (esEnvio(s) ? (s.courier_name || 'Sin asignar') : '-') },
-        { titulo: 'Fecha de envío', valor: (s) => (fechaSalida(s) ? formatDate(fechaSalida(s)) : '') },
+        { titulo: 'Fecha de envío', valor: (s) => (fechaEnvio(s) ? formatDate(fechaEnvio(s)) : '') },
         { titulo: 'Fecha de entrega', valor: (s) => (fechaEntrega(s) ? formatDate(fechaEntrega(s)) : '') },
         { titulo: 'Tipo', valor: (s) => tipoVentaLabel(s.tipo_venta) },
         { titulo: 'Precio envío', valor: (s) => envioDe(s) ?? '', total: (s) => envioDe(s) ?? 0 },
@@ -647,7 +647,7 @@ export default function ReportsPage() {
                   <th>Envío</th>
                   <th>Courier</th>
                   <th>Fecha de registro</th>
-                  <th>En camino / Retirado</th>
+                  <th>Fecha de envío</th>
                   <th>Fecha de entrega</th>
                 </tr>
               </thead>
@@ -688,7 +688,7 @@ export default function ReportsPage() {
                           : <span style={{ color: 'var(--color-text-muted)' }}>-</span>}
                       </td>
                       <td data-label="Fecha de registro">{formatDate(fechaRegistroVenta(s))}</td>
-                      <td data-label="En camino / Retirado">{formatDate(fechaSalida(s))}</td>
+                      <td data-label="Fecha de envío">{formatDate(fechaEnvio(s))}</td>
                       <td data-label="Fecha de entrega">{formatDate(fechaEntrega(s))}</td>
                     </tr>
                   ))

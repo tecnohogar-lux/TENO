@@ -14,12 +14,16 @@ export function fechaSalida(s) {
   return s.retiro_retirado_at || null;
 }
 
-//  - fechaEntrega: cuándo se marcó la entrega del paquete. Envíos -> cuando quedaron "entregado" (un envío
-//    cancelado o reprogramado puede conservar una fecha anterior, por eso se mira el estado); retiro en tienda ->
-//    el día en que se retiró. Vacío si no está entregado.
+// Para Reportes, "envío" y "entrega" son solo de paquetes: las ventas de Caja y los retiros en tienda no tienen.
+//  - fechaEnvio: cuándo se envió el paquete (se puso en camino).
+//  - fechaEntrega: cuándo se marcó como entregado. Un envío cancelado o reprogramado puede conservar una fecha
+//    anterior, por eso se mira el estado.
+export function fechaEnvio(s) {
+  return TIPOS_ENVIO.includes(s.tipo_venta) ? s.en_camino_at || null : null;
+}
+
 export function fechaEntrega(s) {
-  if (TIPOS_ENVIO.includes(s.tipo_venta)) return s.delivery_status === 'entregado' ? s.delivered_at || null : null;
-  return s.retiro_retirado_at || null;
+  return TIPOS_ENVIO.includes(s.tipo_venta) && s.delivery_status === 'entregado' ? s.delivered_at || null : null;
 }
 
 // Rótulo de la columna según el tipo de registro (envío o retiro en tienda).

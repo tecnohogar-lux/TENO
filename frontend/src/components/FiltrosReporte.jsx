@@ -36,9 +36,9 @@ function atajos() {
 }
 
 const AYUDA_FECHA = {
-  registro: 'En retiros en tienda, el día en que se registró en Caja.',
-  envio: 'El día en que salió en camino o se retiró. Lo que aún no sale no aparece.',
-  entrega: 'El día en que se marcó como entregado o se retiró en tienda. Lo que no está entregado no aparece.',
+  registro: 'El día en que se registró la venta (en tienda, cuando pasó por Caja).',
+  envio: 'El día en que se envió el paquete. Al elegir fechas salen solo envíos.',
+  entrega: 'El día en que se marcó el paquete como entregado. Al elegir fechas salen solo envíos.',
 };
 
 export default function FiltrosReporte({ filters, setFilters, rango, setRango, fechaPor, setFechaPor, opciones, hayFiltros, onLimpiar }) {

@@ -1,0 +1,45 @@
+/* Panel de filtros de Reportes (components/FiltrosReporte.jsx). */
+.filtros-rep { padding: 20px; margin-bottom: 24px; }
+.filtros-rep-cabecera { display: flex; justify-content: space-between; align-items: center; min-height: 24px; margin-bottom: 14px; }
+.filtros-rep-cabecera h3 { margin: 0; font-size: 15px; }
+
+.filtros-rep-periodo { display: flex; flex-direction: column; gap: 12px; padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--color-border); }
+.filtros-rep-fila { display: flex; flex-wrap: wrap; align-items: center; gap: 10px 16px; }
+.filtros-rep-titulo { font-size: 13px; font-weight: 700; }
+.filtros-rep-ayuda { font-size: 12px; color: var(--color-text-muted); }
+
+.filtros-rep-atajos { display: flex; flex-wrap: wrap; gap: 6px; }
+.filtros-rep-atajo { border: 1px solid var(--color-border); border-radius: 999px; background: var(--color-surface); color: var(--color-text); font-size: 13px; font-weight: 500; padding: 8px 14px; cursor: pointer; transition: border-color 0.15s, background-color 0.15s; }
+.filtros-rep-atajo:hover { border-color: var(--color-accent-text); }
+.filtros-rep-atajo[aria-pressed='true'] { background: var(--color-primary); border-color: var(--color-primary); color: var(--color-text-inverse); }
+
+.filtros-rep-rango { display: flex; flex-wrap: wrap; gap: 8px 12px; }
+.filtros-rep-rango label { display: flex; align-items: center; gap: 6px; font-size: 13px; color: var(--color-text-muted); }
+.filtros-rep-rango input { padding: 7px 10px; border: 1px solid var(--color-border); border-radius: var(--radius-sm); background: var(--color-surface); color: var(--color-text); font-size: 14px; }
+[data-theme='dark'] .filtros-rep-rango input { color-scheme: dark; }
+.filtros-rep .filtros-rep-sumar, .filtros-rep .filtros-rep-limpiar { font-size: 13px; color: var(--color-accent-text); }
+.filtros-rep .fecha-chips { align-items: center; margin-top: 0; }
+
+.filtros-rep-campos { display: grid; grid-template-columns: repeat(4, minmax(0, 1fr)); gap: 14px 16px; }
+.filtros-rep-campos .form-field { margin-bottom: 0; min-width: 0; }
+
+@media (max-width: 1100px) { .filtros-rep-campos { grid-template-columns: repeat(2, minmax(0, 1fr)); } }
+
+@media (max-width: 768px), (pointer: coarse) {
+  .filtros-rep-atajo, .filtros-rep-rango input, .filtros-rep-sumar, .filtros-rep-limpiar { min-height: 44px; }
+  .filtros-rep .segmentado--chico button { min-height: 44px; }
+  /* La × se ve igual, pero se puede tocar en un área de 44 px. */
+  .filtros-rep .fecha-chip button { padding: 15px 18px; margin: -15px -10px -15px -12px; }
+}
+
+@media (max-width: 640px) {
+  .filtros-rep-campos { gap: 10px; }
+  .filtros-rep-campos .form-field:first-child { grid-column: 1 / -1; }
+  .filtros-rep-atajos { display: grid; grid-template-columns: repeat(3, minmax(0, 1fr)); width: 100%; }
+  .filtros-rep-atajo { padding: 8px 4px; }
+  .filtros-rep-rango { display: grid; grid-template-columns: repeat(2, minmax(0, 1fr)); width: 100%; }
+  .filtros-rep-rango label { flex-direction: column; align-items: stretch; gap: 4px; }
+  .filtros-rep-rango input { width: 100%; min-width: 0; font-size: 16px; }
+}
+
+@media (prefers-reduced-motion: reduce) { .filtros-rep-atajo { transition: none; } }

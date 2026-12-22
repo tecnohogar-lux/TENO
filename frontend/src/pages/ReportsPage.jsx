@@ -10,15 +10,15 @@ import { formatCurrency, formatDate } from '../utils/format';
 import { SALE_STATUS_LABELS, DELIVERY_STATUS_LABELS, TIPO_VENTA_LABELS, saleStatusLabel, deliveryStatusLabel, tipoVentaLabel, paymentMethodLabel, paymentBreakdownLines, PAYMENT_METHODS, isSinCobro } from '../utils/labels';
 import { PRICE_TYPE_LABELS, priceTypeLabel } from '../utils/priceType';
 import { cuentaParaComision, comisionContada } from '../utils/comisiones';
-import { fechaSalida, formatDia } from '../utils/fechas';
-import MultiSelectFiltro from '../components/MultiSelectFiltro';
+import { fechaSalida, fechaEntrega } from '../utils/fechas';
+import FiltrosReporte, { etiquetaFecha, fechasActivas } from '../components/FiltrosReporte';
 import { normalizarTexto } from '../utils/texto';
 import TagPrecioModificado from '../components/TagPrecioModificado';
 
 // Cada filtro admite varias opciones a la vez (dentro de un filtro basta con cumplir una; entre filtros
 // distintos se deben cumplir todos). `fechas` son rangos { desde, hasta } y días sueltos (desde = hasta).
 // Cómo se nombra cada opción de "Filtrar por" en el resumen de filtros del Excel.
-const FECHA_POR_ROTULO = { registro: 'fecha de registro', envio: 'fecha de envío' };
+const FECHA_POR_ROTULO = { registro: 'fecha de registro', envio: 'fecha de envío', entrega: 'fecha de entrega' };
 // En Reportes la fecha de registro es la de la venta: en un retiro en tienda, el día en que se registró en Caja
 // (no el día en que se creó la etiqueta del retiro).
 const fechaRegistroVenta = (s) => s.created_at;
@@ -37,12 +37,6 @@ const TIPO_PRECIO_OPTIONS = [
   { value: 'mayor', label: 'MAYOR' },
   { value: 'mixto', label: 'MIXTO' },
 ];
-
-function etiquetaFecha(f) {
-  if (f.desde && f.hasta) return f.desde === f.hasta ? `Día ${formatDia(f.desde)}` : `${formatDia(f.desde)} al ${formatDia(f.hasta)}`;
-  if (f.desde) return `Desde ${formatDia(f.desde)}`;
-  return `Hasta ${formatDia(f.hasta)}`;
-}
 
 // Tipos de venta que se despachan con courier (los de tienda no tienen).
 const TIPOS_ENVIO = ['ENVIO', 'ENVIO_PREPAGADO', 'ENVIO_REGION'];
@@ -67,12 +61,11 @@ export default function ReportsPage() {
   const { data, loading, error } = useFetch('/api/sales?costos=1');
   const [filters, setFilters] = useState(emptyFilters);
   const [exporting, setExporting] = useState(false);
-  const [rango, setRango] = useState({ desde: '', hasta: '' }); // rango que se está armando antes de agregarlo
-  const [diaNuevo, setDiaNuevo] = useState('');
+  const [rango, setRango] = useState({ desde: '', hasta: '' }); // período puesto en los campos Desde / Hasta
   // Orden de la vista previa y del Excel por fecha de ingreso: 'nuevo' = del más nuevo al más viejo.
   const [orden, setOrden] = useState('nuevo');
-  // Qué fecha usan los filtros de fechas: la de registro de la venta (en un retiro, la de Caja) o la de salida del
-  // paquete (en camino / retirado).
+  // Qué fecha usan los filtros de fechas: la de registro de la venta (en un retiro, la de Caja), la de salida del
+  // paquete (en camino / retirado) o la de entrega.
   const [fechaPor, setFechaPor] = useState('registro');
 
   const { get: getComisiones, loading: loadingComisiones, error: comisionesError } = useApi();
@@ -141,19 +134,21 @@ export default function ReportsPage() {
   }, [data]);
   const clientes = useMemo(() => [...new Set((data?.sales || []).map((s) => s.client_name))].sort(), [data]);
 
+  const fechas = useMemo(() => fechasActivas(filters.fechas, rango), [filters.fechas, rango]);
+
   const filteredSales = useMemo(() => {
     // Los envíos sin cobro (solo envío, solo entrega, cambio de producto) no entran a los reportes.
     let rows = (data?.sales || []).filter((s) => !isSinCobro(s));
 
     // Fechas: la venta entra si cae en cualquiera de los rangos / días elegidos.
-    if (filters.fechas.length > 0) {
-      const tramos = filters.fechas.map((f) => ({
+    if (fechas.length > 0) {
+      const tramos = fechas.map((f) => ({
         desde: f.desde ? parseLocalDayBoundary(f.desde) : null,
         hasta: f.hasta ? parseLocalDayBoundary(f.hasta, true) : null,
       }));
       rows = rows.filter((s) => {
-        // Por fecha de envío, lo que aún no salió (sin fecha) no entra.
-        const fecha = fechaPor === 'envio' ? fechaSalida(s) : fechaRegistroVenta(s);
+        // Por fecha de envío o de entrega, lo que aún no salió o no se entregó (sin fecha) no entra.
+        const fecha = { registro: fechaRegistroVenta, envio: fechaSalida, entrega: fechaEntrega }[fechaPor](s);
         if (!fecha) return false;
         const d = new Date(fecha);
         return tramos.some((t) => (!t.desde || d >= t.desde) && (!t.hasta || d <= t.hasta));
@@ -182,7 +177,7 @@ export default function ReportsPage() {
     }
 
     return rows;
-  }, [data, filters, fechaPor]);
+  }, [data, filters, fechas, fechaPor]);
 
   // Sin filtro de forma de pago: una fila por venta (con el resumen del pago,
   // mixto o no). Con filtro: una fila por venta que haya usado esa forma de
@@ -225,32 +220,11 @@ export default function ReportsPage() {
     });
   }, [filasSinOrden, orden]);
 
-  function agregarFecha(f) {
-    if (!f.desde && !f.hasta) return;
-    if (f.desde && f.hasta && f.desde > f.hasta) return;
-    if (filters.fechas.some((x) => x.desde === f.desde && x.hasta === f.hasta)) return;
-    setFilters({ ...filters, fechas: [...filters.fechas, f] });
-  }
-
-  function agregarRango() {
-    agregarFecha({ desde: rango.desde, hasta: rango.hasta });
-    setRango({ desde: '', hasta: '' });
-  }
-
-  function agregarDia(valor) {
-    if (valor) agregarFecha({ desde: valor, hasta: valor });
-    setDiaNuevo('');
-  }
-
-  function quitarFecha(i) {
-    setFilters({ ...filters, fechas: filters.fechas.filter((_, j) => j !== i) });
-  }
-
   // Resumen legible de lo filtrado: se muestra en la vista previa y va en la hoja "Filtros" del Excel.
   const resumenFiltros = useMemo(() => {
     const nombresCourier = filters.courier.map((id) => (id === SIN_COURIER ? 'Envíos sin courier asignado' : (couriers.find((c) => c.id === id)?.name || id)));
     const lista = [
-      [`Fechas (por ${FECHA_POR_ROTULO[fechaPor]})`, filters.fechas.map(etiquetaFecha)],
+      [`Fechas (por ${FECHA_POR_ROTULO[fechaPor]})`, fechas.map(etiquetaFecha)],
       ['Canal', filters.canal.map((v) => CANAL_OPTIONS.find((o) => o.value === v)?.label || v)],
       ['Forma de pago', filters.formaPago.map(paymentMethodLabel)],
       ['Tipo de precio', filters.tipoPrecio.map((v) => TIPO_PRECIO_OPTIONS.find((o) => o.value === v)?.label || v)],
@@ -261,7 +235,7 @@ export default function ReportsPage() {
       ['Búsqueda por nombre', filters.nombre.trim() ? [filters.nombre.trim()] : []],
     ];
     return lista.filter(([, valores]) => valores.length > 0).map(([nombre, valores]) => ({ nombre, valores }));
-  }, [filters, couriers, fechaPor]);
+  }, [filters, fechas, couriers, fechaPor]);
 
   const totalComisionPreview = useMemo(
     () => filteredSales.reduce((acc, s) => acc + comisionContada(s), 0),
@@ -272,6 +246,7 @@ export default function ReportsPage() {
 
   function clearFilters() {
     setFilters(emptyFilters);
+    setRango({ desde: '', hasta: '' });
   }
 
   async function handleExport() {
@@ -320,6 +295,7 @@ export default function ReportsPage() {
         // ---- resto de la información
         { titulo: 'Delivery', valor: (s) => (esEnvio(s) ? (s.courier_name || 'Sin asignar') : '-') },
         { titulo: 'Fecha de envío', valor: (s) => (fechaSalida(s) ? formatDate(fechaSalida(s)) : '') },
+        { titulo: 'Fecha de entrega', valor: (s) => (fechaEntrega(s) ? formatDate(fechaEntrega(s)) : '') },
         { titulo: 'Tipo', valor: (s) => tipoVentaLabel(s.tipo_venta) },
         { titulo: 'Precio envío', valor: (s) => envioDe(s) ?? '', total: (s) => envioDe(s) ?? 0 },
         { titulo: 'Estado del envío', valor: (s) => (esEnvio(s) ? deliveryStatusLabel(s.delivery_status) : '-') },
@@ -327,7 +303,7 @@ export default function ReportsPage() {
         { titulo: 'N° venta', valor: (s) => s.id },
       ];
       // Ancho de cada columna: sin esto Excel usa el ancho mínimo y los textos largos se ven cortados.
-      const ANCHOS = { 'Fecha de ingreso': 17, Cantidad: 9, Producto: 90, Costo: 12, 'Precio del producto': 18, Total: 12, 'Comisión': 12, Vendedor: 20, Cliente: 26, 'Forma de pago': 26, Estado: 13, 'Tipo de precio': 15, Delivery: 16, 'Fecha de envío': 17, Tipo: 14, 'Precio envío': 13, 'Estado del envío': 18, 'N° venta': 10 };
+      const ANCHOS = { 'Fecha de ingreso': 17, Cantidad: 9, Producto: 90, Costo: 12, 'Precio del producto': 18, Total: 12, 'Comisión': 12, Vendedor: 20, Cliente: 26, 'Forma de pago': 26, Estado: 13, 'Tipo de precio': 15, Delivery: 16, 'Fecha de envío': 17, 'Fecha de entrega': 17, Tipo: 14, 'Precio envío': 13, 'Estado del envío': 18, 'N° venta': 10 };
 
       const rows = displayRows.map((s) => Object.fromEntries(columnas.map((c) => [c.titulo, c.valor(s)])));
       const totales = columnas.map((c, i) => {
@@ -597,97 +573,25 @@ export default function ReportsPage() {
         </div>
       )}
 
-      <div className="card" style={{ padding: 20, marginBottom: 24 }}>
-        <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center', marginBottom: 16 }}>
-          <h3 style={{ margin: 0, fontSize: 15 }}>Filtros</h3>
-          {hasActiveFilters && (
-            <button className="btn btn-secondary" style={{ padding: '6px 12px', fontSize: 12 }} onClick={clearFilters}>
-              Limpiar filtros
-            </button>
-          )}
-        </div>
-        <div style={{ display: 'grid', gridTemplateColumns: 'repeat(3, 1fr)', gap: 16 }}>
-          <div className="form-field" style={{ gridColumn: '1 / -1' }}>
-            <label>Fechas (puedes agregar varios rangos y días)</label>
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end', marginBottom: 12 }}>
-              <div>
-                <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 2 }}>Filtrar por</div>
-                <select value={fechaPor} onChange={(e) => setFechaPor(e.target.value)}>
-                  <option value="registro">Fecha de registro (retiro en tienda: día en que se registró en caja)</option>
-                  <option value="envio">Fecha de envío (en camino / retirado)</option>
-                </select>
-              </div>
-            </div>
-            <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-end' }}>
-              <div>
-                <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 2 }}>Desde</div>
-                <input type="date" value={rango.desde} onChange={(e) => setRango({ ...rango, desde: e.target.value })} />
-              </div>
-              <div>
-                <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 2 }}>Hasta</div>
-                <input type="date" value={rango.hasta} onChange={(e) => setRango({ ...rango, hasta: e.target.value })} />
-              </div>
-              <button type="button" className="btn btn-secondary" onClick={agregarRango} disabled={(!rango.desde && !rango.hasta) || (rango.desde && rango.hasta && rango.desde > rango.hasta)}>
-                Agregar rango
-              </button>
-              <div style={{ marginLeft: 12 }}>
-                <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 2 }}>Día específico (se agrega al elegirlo)</div>
-                <input type="date" value={diaNuevo} onChange={(e) => agregarDia(e.target.value)} />
-              </div>
-            </div>
-            {filters.fechas.length > 0 && (
-              <div className="fecha-chips">
-                {filters.fechas.map((f, i) => (
-                  <span key={`${f.desde}-${f.hasta}`} className="fecha-chip">
-                    {etiquetaFecha(f)}
-                    <button type="button" onClick={() => quitarFecha(i)} aria-label={`Quitar ${etiquetaFecha(f)}`}>×</button>
-                  </span>
-                ))}
-              </div>
-            )}
-          </div>
-          <div className="form-field">
-            <label>Canal</label>
-            <MultiSelectFiltro value={filters.canal} onChange={(v) => setFilters({ ...filters, canal: v })} options={CANAL_OPTIONS} />
-          </div>
-          <div className="form-field">
-            <label>Forma de pago</label>
-            <MultiSelectFiltro value={filters.formaPago} onChange={(v) => setFilters({ ...filters, formaPago: v })} options={PAYMENT_METHODS.map((m) => ({ value: m, label: paymentMethodLabel(m) }))} todosLabel="Todas" />
-          </div>
-          <div className="form-field">
-            <label>Tipo de precio</label>
-            <MultiSelectFiltro value={filters.tipoPrecio} onChange={(v) => setFilters({ ...filters, tipoPrecio: v })} options={TIPO_PRECIO_OPTIONS} />
-          </div>
-          <div className="form-field">
-            <label>Buscar por nombre</label>
-            <input
-              placeholder="Producto, cliente o vendedor..."
-              value={filters.nombre}
-              onChange={(e) => setFilters({ ...filters, nombre: e.target.value })}
-            />
-          </div>
-          <div className="form-field">
-            <label>Producto</label>
-            <MultiSelectFiltro value={filters.producto} onChange={(v) => setFilters({ ...filters, producto: v })} options={productos.map((p) => ({ value: p, label: p }))} />
-          </div>
-          <div className="form-field">
-            <label>Vendedor</label>
-            <MultiSelectFiltro value={filters.vendedor} onChange={(v) => setFilters({ ...filters, vendedor: v })} options={vendedores.map((v) => ({ value: v, label: v }))} />
-          </div>
-          <div className="form-field">
-            <label>Cliente</label>
-            <MultiSelectFiltro value={filters.cliente} onChange={(v) => setFilters({ ...filters, cliente: v })} options={clientes.map((c) => ({ value: c, label: c }))} />
-          </div>
-          <div className="form-field">
-            <label>Courier</label>
-            <MultiSelectFiltro
-              value={filters.courier}
-              onChange={(v) => setFilters({ ...filters, courier: v })}
-              options={[...couriers.map((c) => ({ value: c.id, label: c.name })), { value: SIN_COURIER, label: 'Envíos sin courier asignado' }]}
-            />
-          </div>
-        </div>
-      </div>
+      <FiltrosReporte
+        filters={filters}
+        setFilters={setFilters}
+        rango={rango}
+        setRango={setRango}
+        fechaPor={fechaPor}
+        setFechaPor={setFechaPor}
+        hayFiltros={hasActiveFilters}
+        onLimpiar={clearFilters}
+        opciones={{
+          canal: CANAL_OPTIONS,
+          tipoPrecio: TIPO_PRECIO_OPTIONS,
+          formaPago: PAYMENT_METHODS.map((m) => ({ value: m, label: paymentMethodLabel(m) })),
+          producto: productos.map((p) => ({ value: p, label: p })),
+          vendedor: vendedores.map((v) => ({ value: v, label: v })),
+          cliente: clientes.map((c) => ({ value: c, label: c })),
+          courier: [...couriers.map((c) => ({ value: c.id, label: c.name })), { value: SIN_COURIER, label: 'Envíos sin courier asignado' }],
+        }}
+      />
 
       {loading && (
         <div className="page-loading">
@@ -744,12 +648,13 @@ export default function ReportsPage() {
                   <th>Courier</th>
                   <th>Fecha de registro</th>
                   <th>En camino / Retirado</th>
+                  <th>Fecha de entrega</th>
                 </tr>
               </thead>
               <tbody>
                 {displayRows.length === 0 ? (
                   <tr>
-                    <td colSpan={16} style={{ color: 'var(--color-text-muted)' }}>Sin ventas que coincidan con los filtros</td>
+                    <td colSpan={17} style={{ color: 'var(--color-text-muted)' }}>Sin ventas que coincidan con los filtros</td>
                   </tr>
                 ) : (
                   displayRows.map((s, i) => (
@@ -784,6 +689,7 @@ export default function ReportsPage() {
                       </td>
                       <td data-label="Fecha de registro">{formatDate(fechaRegistroVenta(s))}</td>
                       <td data-label="En camino / Retirado">{formatDate(fechaSalida(s))}</td>
+                      <td data-label="Fecha de entrega">{formatDate(fechaEntrega(s))}</td>
                     </tr>
                   ))
                 )}

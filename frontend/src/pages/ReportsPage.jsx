@@ -10,7 +10,7 @@ import { formatCurrency, formatDate } from '../utils/format';
 import { SALE_STATUS_LABELS, DELIVERY_STATUS_LABELS, TIPO_VENTA_LABELS, saleStatusLabel, deliveryStatusLabel, tipoVentaLabel, paymentMethodLabel, paymentBreakdownLines, PAYMENT_METHODS, isSinCobro } from '../utils/labels';
 import { PRICE_TYPE_LABELS, priceTypeLabel } from '../utils/priceType';
 import { cuentaParaComision, comisionContada } from '../utils/comisiones';
-import { fechaRegistro, fechaSalida, formatDia } from '../utils/fechas';
+import { fechaSalida, formatDia } from '../utils/fechas';
 import MultiSelectFiltro from '../components/MultiSelectFiltro';
 import { normalizarTexto } from '../utils/texto';
 import TagPrecioModificado from '../components/TagPrecioModificado';
@@ -18,7 +18,10 @@ import TagPrecioModificado from '../components/TagPrecioModificado';
 // Cada filtro admite varias opciones a la vez (dentro de un filtro basta con cumplir una; entre filtros
 // distintos se deben cumplir todos). `fechas` son rangos { desde, hasta } y días sueltos (desde = hasta).
 // Cómo se nombra cada opción de "Filtrar por" en el resumen de filtros del Excel.
-const FECHA_POR_ROTULO = { creacion: 'fecha de creación de la venta', registro: 'fecha de registro', envio: 'fecha de envío' };
+const FECHA_POR_ROTULO = { registro: 'fecha de registro', envio: 'fecha de envío' };
+// En Reportes la fecha de registro es la de la venta: en un retiro en tienda, el día en que se registró en Caja
+// (no el día en que se creó la etiqueta del retiro).
+const fechaRegistroVenta = (s) => s.created_at;
 
 const emptyFilters = { fechas: [], nombre: '', producto: [], vendedor: [], cliente: [], canal: [], tipoPrecio: [], formaPago: [], courier: [] };
 
@@ -68,9 +71,9 @@ export default function ReportsPage() {
   const [diaNuevo, setDiaNuevo] = useState('');
   // Orden de la vista previa y del Excel por fecha de ingreso: 'nuevo' = del más nuevo al más viejo.
   const [orden, setOrden] = useState('nuevo');
-  // Qué fecha usan los filtros de fechas: la de creación de la venta, la de registro (en un retiro en tienda, el día en que
-  // se registró el retiro; es la columna "Fecha de ingreso") o la de salida del paquete (en camino / retirado).
-  const [fechaPor, setFechaPor] = useState('creacion');
+  // Qué fecha usan los filtros de fechas: la de registro de la venta (en un retiro, la de Caja) o la de salida del
+  // paquete (en camino / retirado).
+  const [fechaPor, setFechaPor] = useState('registro');
 
   const { get: getComisiones, loading: loadingComisiones, error: comisionesError } = useApi();
   const today = new Date().toISOString().slice(0, 10);
@@ -150,7 +153,7 @@ export default function ReportsPage() {
       }));
       rows = rows.filter((s) => {
         // Por fecha de envío, lo que aún no salió (sin fecha) no entra.
-        const fecha = fechaPor === 'envio' ? fechaSalida(s) : (fechaPor === 'registro' ? fechaRegistro(s) : s.created_at);
+        const fecha = fechaPor === 'envio' ? fechaSalida(s) : fechaRegistroVenta(s);
         if (!fecha) return false;
         const d = new Date(fecha);
         return tramos.some((t) => (!t.desde || d >= t.desde) && (!t.hasta || d <= t.hasta));
@@ -217,7 +220,7 @@ export default function ReportsPage() {
   const displayRows = useMemo(() => {
     const factor = orden === 'nuevo' ? -1 : 1;
     return [...filasSinOrden].sort((a, b) => {
-      const diff = new Date(fechaRegistro(a)) - new Date(fechaRegistro(b));
+      const diff = new Date(fechaRegistroVenta(a)) - new Date(fechaRegistroVenta(b));
       return (diff || Number(a.id) - Number(b.id)) * factor;
     });
   }, [filasSinOrden, orden]);
@@ -301,7 +304,7 @@ export default function ReportsPage() {
       // Orden de las columnas: primero las pedidas por operaciones, luego el resto de la información.
       // `total` suma la columna en la fila TOTALES (si no se define, queda vacía).
       const columnas = [
-        { titulo: 'Fecha de ingreso', valor: (s) => formatDate(fechaRegistro(s)) },
+        { titulo: 'Fecha de ingreso', valor: (s) => formatDate(fechaRegistroVenta(s)) },
         { titulo: 'Cantidad', valor: (s) => s.quantity },
         { titulo: 'Producto', valor: listaProductos },
         // El costo de compra es un dato interno: solo lo reciben admin/operador/caja.
@@ -346,7 +349,7 @@ export default function ReportsPage() {
       // cuántos productos tenga la venta.
       const detalleColumnas = [
         { titulo: 'N° venta', valor: (f) => f.venta.id },
-        { titulo: 'Fecha de ingreso', valor: (f) => formatDate(fechaRegistro(f.venta)) },
+        { titulo: 'Fecha de ingreso', valor: (f) => formatDate(fechaRegistroVenta(f.venta)) },
         { titulo: 'Cliente', valor: (f) => f.venta.client_name },
         { titulo: 'Vendedor', valor: (f) => f.venta.vendor_name },
         { titulo: 'Producto', valor: (f) => f.producto },
@@ -610,8 +613,7 @@ export default function ReportsPage() {
               <div>
                 <div style={{ fontSize: 12, color: 'var(--color-text-muted)', marginBottom: 2 }}>Filtrar por</div>
                 <select value={fechaPor} onChange={(e) => setFechaPor(e.target.value)}>
-                  <option value="creacion">Fecha de creación de la venta</option>
-                  <option value="registro">Fecha de registro (retiro en tienda: día del registro)</option>
+                  <option value="registro">Fecha de registro (retiro en tienda: día en que se registró en caja)</option>
                   <option value="envio">Fecha de envío (en camino / retirado)</option>
                 </select>
               </div>
@@ -740,7 +742,7 @@ export default function ReportsPage() {
                   <th>Estado</th>
                   <th>Envío</th>
                   <th>Courier</th>
-                  <th>Fecha creación</th>
+                  <th>Fecha de registro</th>
                   <th>En camino / Retirado</th>
                 </tr>
               </thead>
@@ -780,7 +782,7 @@ export default function ReportsPage() {
                           ? (s.courier_name || <span style={{ color: 'var(--color-text-muted)' }}>Sin asignar</span>)
                           : <span style={{ color: 'var(--color-text-muted)' }}>-</span>}
                       </td>
-                      <td data-label="Fecha creación">{formatDate(fechaRegistro(s))}</td>
+                      <td data-label="Fecha de registro">{formatDate(fechaRegistroVenta(s))}</td>
                       <td data-label="En camino / Retirado">{formatDate(fechaSalida(s))}</td>
                     </tr>
                   ))

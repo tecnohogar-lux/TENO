@@ -58,11 +58,6 @@ export function leerRecuadro(canvas) {
   return leer(contexto.getImageData(x, y, ancho, alto), { x, y });
 }
 
-export function leerTodo(canvas) {
-  const contexto = canvas.getContext('2d', { willReadFrequently: true });
-  return leer(contexto.getImageData(0, 0, canvas.width, canvas.height));
-}
-
 export function elegirCodigo(candidatos) {
   const qr = candidatos.filter((c) => c.formato === 'QRCode');
   const lista = qr.length > 0 ? qr : candidatos;
@@ -87,4 +82,31 @@ export async function comprimirFoto(origen) {
     }
   }
   return { blob, ancho: canvas.width, alto: canvas.height };
+}
+
+export function copiarCanvas(origen) {
+  const copia = document.createElement('canvas');
+  copia.width = origen.width;
+  copia.height = origen.height;
+  copia.getContext('2d').drawImage(origen, 0, 0);
+  return copia;
+}
+
+// Foto comprimida y miniatura de un cuadro de la cámara.
+export async function prepararFotos(origen) {
+  const { blob } = await comprimirFoto(origen);
+  const mini = document.createElement('canvas');
+  mini.width = 160;
+  mini.height = Math.round((origen.height / origen.width) * 160);
+  mini.getContext('2d').drawImage(origen, 0, 0, mini.width, mini.height);
+  return { foto: blob, miniatura: await aBlob(mini, 0.7) };
+}
+
+export function blobABase64(blob) {
+  return new Promise((resolve, reject) => {
+    const lector = new FileReader();
+    lector.onload = () => resolve(String(lector.result).split(',')[1]);
+    lector.onerror = () => reject(lector.error);
+    lector.readAsDataURL(blob);
+  });
 }

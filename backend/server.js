@@ -33,6 +33,8 @@ const retirosTiendaRoutes = require('./routes/retirosTienda');
 const couriersRoutes = require('./routes/couriers');
 const recepcionPagosRoutes = require('./routes/recepcionPagos');
 const consolidadoRoutes = require('./routes/consolidado');
+const conteoRoutes = require('./routes/conteo');
+const { programarLimpieza } = require('./utils/conteoLimpieza');
 
 // Crear aplicación
 const app = express();
@@ -77,6 +79,7 @@ app.use('/api/retiros-tienda', retirosTiendaRoutes);
 app.use('/api/couriers', couriersRoutes);
 app.use('/api/recepcion-pagos', recepcionPagosRoutes);
 app.use('/api/consolidado-mensual', consolidadoRoutes);
+app.use('/api/conteo', conteoRoutes);
 
 // ============================================
 // RUTAS DE PRUEBA
@@ -113,4 +116,5 @@ app.use((req, res) => {
 
 app.listen(PORT, () => {
   console.log(`✓ TENO Backend en http://localhost:${PORT}`);
+  programarLimpieza();
 });

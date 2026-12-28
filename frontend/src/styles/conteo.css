@@ -6,7 +6,12 @@
 
 .conteo h1 {
   font-size: 22px;
-  margin: 0 0 4px;
+  margin: 0 0 12px;
+}
+
+.conteo h2 {
+  font-size: 17px;
+  margin: 24px 0 10px;
 }
 
 .conteo-ayuda {
@@ -15,22 +20,71 @@
   margin: 8px 0;
 }
 
-.conteo-contador {
-  font-size: 16px;
-  margin: 12px 0;
+.conteo-volver {
+  display: inline-flex;
+  align-items: center;
+  min-height: 44px;
+  color: var(--color-accent-text);
+  font-weight: 700;
 }
 
-.conteo-contador strong {
-  font-size: 44px;
+/* El contador se queda arriba al desplazarse. */
+.conteo-barra {
+  position: sticky;
+  top: 0;
+  z-index: 20;
+  display: flex;
+  align-items: center;
+  gap: 12px;
+  padding: 8px 12px;
+  margin-bottom: 10px;
+  background: var(--color-surface);
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+}
+
+@media (max-width: 768px) {
+  .conteo-barra {
+    top: 74px; /* debajo de la barra del menú */
+  }
+}
+
+.conteo-barra strong {
+  font-size: 48px;
   font-weight: 800;
   line-height: 1;
+}
+
+.conteo-barra div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.conteo-barra-nota {
+  font-weight: 400;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.conteo-barra em {
+  margin-left: auto;
+  font-style: normal;
+  font-weight: 700;
+  font-size: 13px;
+  color: #fff;
+  background: #8f6a14;
+  border-radius: 999px;
+  padding: 4px 10px;
+  white-space: nowrap;
 }
 
 /* El visor tiene la misma proporción que la cámara: lo que se ve es lo que se guarda. */
 .conteo-visor {
   position: relative;
   margin: 0 auto;
-  width: min(100%, calc(64vh * var(--proporcion)));
+  width: min(100%, calc(56vh * var(--proporcion)));
   aspect-ratio: var(--proporcion);
   background: #000;
   border-radius: var(--radius-md);
@@ -59,65 +113,273 @@
   pointer-events: none;
 }
 
-.btn.conteo-grande {
-  width: 100%;
-  min-height: 52px;
+.conteo-linterna {
+  position: absolute;
+  right: 8px;
+  bottom: 8px;
+  min-height: 44px;
+  padding: 0 14px;
+  border-radius: 999px;
+  border: 1px solid #fff;
+  background: rgba(0, 0, 0, 0.6);
+  color: #fff;
+  font-weight: 700;
+}
+
+.conteo-linterna[aria-pressed='true'] {
+  background: #fff;
+  color: #111;
+}
+
+.conteo-alerta {
+  position: absolute;
+  inset: 0;
+  display: flex;
+  flex-direction: column;
   justify-content: center;
-  font-size: 16px;
-  margin-top: 10px;
+  padding: 16px;
+  text-align: center;
+  background: #a52820;
+  color: #fff;
 }
 
-.conteo-resultado {
-  border: 2px solid var(--color-success);
-  border-radius: var(--radius-md);
-  padding: 14px;
-}
-
-.conteo-resultado--duplicado {
-  border-color: var(--color-danger);
+.conteo-alerta p {
+  margin: 4px 0;
 }
 
 .conteo-veredicto {
-  font-size: 20px;
+  font-size: 24px;
   font-weight: 800;
-  margin: 0;
 }
 
 .conteo-codigo {
-  font-size: 30px;
+  font-size: 22px;
   font-weight: 800;
-  margin: 4px 0;
   overflow-wrap: anywhere;
 }
 
-.conteo-foto {
+.btn.conteo-grande {
+  display: flex;
+  width: 100%;
+  min-height: 52px;
+  justify-content: center;
+  align-items: center;
+  font-size: 16px;
+  margin-top: 10px;
+  text-align: center;
+}
+
+.conteo-fila {
+  display: flex;
+  gap: 8px;
+  margin-top: 8px;
+}
+
+.conteo-fila .btn {
+  flex: 1;
+  justify-content: center;
+  min-height: 44px;
+}
+
+.conteo-ultimo {
+  display: flex;
+  align-items: center;
+  justify-content: space-between;
+  gap: 10px;
+  margin-top: 10px;
+  padding: 8px 12px;
+  border: 2px solid var(--color-success);
+  border-radius: var(--radius-md);
+}
+
+.conteo-ultimo div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+}
+
+.conteo-ultimo strong {
+  font-size: 18px;
+  color: var(--color-text);
+  overflow-wrap: anywhere;
+}
+
+.conteo-ultimo .btn {
+  flex-shrink: 0;
+  min-height: 44px;
+}
+
+.conteo-manual {
+  margin-top: 12px;
+}
+
+.conteo .form-field input,
+.conteo .form-field select,
+.conteo-manual input {
+  min-height: 44px;
+  font-size: 16px; /* menos de 16px hace que iPhone acerque la pantalla */
+}
+
+.conteo-filtros {
+  display: grid;
+  grid-template-columns: 1fr 1fr;
+  gap: 0 10px;
+}
+
+.conteo-filtros > * {
+  min-width: 0;
+}
+
+.conteo-filtros input,
+.conteo-filtros select {
+  width: 100%;
+}
+
+.conteo-lista {
+  list-style: none;
+  padding: 0;
+  margin: 10px 0 0;
+}
+
+.conteo-item {
+  display: flex;
+  gap: 12px;
+  padding: 10px 0;
+  border-top: 1px solid var(--color-border);
+}
+
+.conteo-item > div {
+  display: flex;
+  flex-direction: column;
+  gap: 2px;
+  flex: 1;
+  min-width: 0;
+  font-size: 13px;
+  color: var(--color-text-muted);
+  overflow-wrap: anywhere;
+}
+
+.conteo-item strong {
+  font-size: 16px;
+  color: var(--color-text);
+}
+
+.conteo-item--eliminado strong {
+  text-decoration: line-through;
+}
+
+.conteo-item--eliminado .conteo-mini {
+  opacity: 0.45;
+}
+
+.conteo-item--problema {
+  border-top: 3px solid var(--color-danger);
+}
+
+.conteo-mini {
+  flex-shrink: 0;
+  align-self: flex-start;
+  width: 56px;
+  height: 96px;
+  padding: 0;
+  border: 1px solid var(--color-border);
+  border-radius: 6px;
+  overflow: hidden;
+  background: var(--color-bg);
+}
+
+.conteo-mini img {
+  width: 100%;
+  height: 100%;
+  object-fit: cover;
+  display: block;
+}
+
+.conteo-mini--sin {
+  display: flex;
+  align-items: center;
+  justify-content: center;
+  text-align: center;
+  font-size: 11px;
+  color: var(--color-text-muted);
+}
+
+.conteo-tarjeta {
+  display: flex;
+  align-items: center;
+  gap: 14px;
+  padding: 12px;
+  margin-bottom: 8px;
+  border: 1px solid var(--color-border);
+  border-radius: var(--radius-md);
+  background: var(--color-surface);
+  color: var(--color-text);
+}
+
+.conteo-tarjeta strong {
+  min-width: 44px;
+  font-size: 28px;
+  font-weight: 800;
+  text-align: center;
+}
+
+.conteo-tarjeta div {
+  display: flex;
+  flex-direction: column;
+  min-width: 0;
+  font-weight: 700;
+}
+
+.conteo-aviso {
+  display: block;
+  margin-top: 10px;
+}
+
+.conteo-finalizada {
+  font-weight: 700;
+}
+
+.conteo-enviar h2 {
+  margin-top: 8px;
+}
+
+.conteo-firma {
   display: block;
   width: 100%;
+  aspect-ratio: 600 / 250;
+  margin-bottom: 8px;
+  background: #fff;
+  border: 2px dashed var(--color-border);
+  border-radius: var(--radius-md);
+  touch-action: none; /* que firmar no desplace la pantalla */
+}
+
+.conteo-firma-vista {
+  display: block;
+  width: 100%;
+  max-width: 300px;
+  margin-top: 12px;
+  background: #fff;
+  border: 1px solid var(--color-border);
   border-radius: 8px;
 }
 
-.conteo-resultado details {
-  margin-top: 10px;
-  font-size: 13px;
-  overflow-wrap: anywhere;
-}
-
-.conteo-resultado summary {
-  min-height: 44px;
+.conteo-visor-foto {
+  position: fixed;
+  inset: 0;
+  z-index: 1500;
   display: flex;
-  align-items: center;
-  cursor: pointer;
+  flex-direction: column;
+  padding: 12px;
+  background: rgba(0, 0, 0, 0.92);
 }
 
-.conteo-pruebas {
-  display: flex;
-  flex-wrap: wrap;
-  gap: 8px;
-  margin-top: 20px;
-}
-
-.conteo-pruebas .btn {
-  min-height: 44px;
+.conteo-visor-foto img {
+  flex: 1;
+  min-height: 0;
+  object-fit: contain;
 }
 
 /* Destello a pantalla completa: el aviso que se ve aunque el teléfono esté en silencio. */
@@ -150,7 +412,6 @@
 
 @media (prefers-reduced-motion: reduce) {
   .conteo-destello {
-    animation: none;
-    opacity: 0.6;
+    animation-duration: 0.4s;
   }
 }

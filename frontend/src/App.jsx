@@ -34,7 +34,9 @@ const ShippingCostsPage = lazy(() => import('./pages/ShippingCostsPage'));
 const CashRegisterPage = lazy(() => import('./pages/CashRegisterPage'));
 const GastosPage = lazy(() => import('./pages/GastosPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
-const PruebaCamaraPage = lazy(() => import('./pages/PruebaCamaraPage'));
+const ConteoPage = lazy(() => import('./pages/ConteoPage'));
+const ConteoEntregaPage = lazy(() => import('./pages/ConteoEntregaPage'));
+const ConteoHistorialPage = lazy(() => import('./pages/ConteoHistorialPage'));
 
 function PageLoader() {
   return (
@@ -95,7 +97,9 @@ export default function App() {
         <Route path="/trash" element={<ProtectedRoute roles={['admin']}><TrashPage /></ProtectedRoute>} />
         <Route path="/consolidado-mensual" element={<ProtectedRoute roles={['operador', 'admin']}><ConsolidadoMensualPage /></ProtectedRoute>} />
         <Route path="/audit" element={<ProtectedRoute roles={['admin']}><AuditPage /></ProtectedRoute>} />
-        <Route path="/prueba-camara" element={<ProtectedRoute roles={['operador', 'admin']}><PruebaCamaraPage /></ProtectedRoute>} />
+        <Route path="/conteo" element={<ProtectedRoute roles={['operador', 'admin']}><ConteoPage /></ProtectedRoute>} />
+        <Route path="/conteo/historial" element={<ProtectedRoute roles={['operador', 'admin']}><ConteoHistorialPage /></ProtectedRoute>} />
+        <Route path="/conteo/entrega/:id" element={<ProtectedRoute roles={['operador', 'admin']}><ConteoEntregaPage /></ProtectedRoute>} />
         <Route path="/preferences" element={<ProtectedRoute roles={STAFF_ROLES}><PreferencesPage /></ProtectedRoute>} />
 
         <Route path="/" element={<DefaultRedirect />} />

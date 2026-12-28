@@ -1,0 +1,113 @@
+// Cola de escaneos guardada en el teléfono (IndexedDB). Cada paquete se guarda aquí apenas se lee
+// y se borra cuando el servidor lo confirma: si se corta internet, no se pierde.
+import apiClient from '../api/client';
+import { blobABase64 } from './lecturaEtiquetas';
+
+const BASE = 'teno_conteo';
+const ALMACEN = 'escaneos';
+
+let abierta = null;
+
+function abrir() {
+  if (!abierta) {
+    abierta = new Promise((resolve, reject) => {
+      const pedido = indexedDB.open(BASE, 1);
+      pedido.onupgradeneeded = () => pedido.result.createObjectStore(ALMACEN, { keyPath: 'uuid' });
+      pedido.onsuccess = () => resolve(pedido.result);
+      pedido.onerror = () => reject(pedido.error);
+    }).catch((err) => {
+      abierta = null;
+      throw err;
+    });
+  }
+  return abierta;
+}
+
+async function operar(modo, accion) {
+  const db = await abrir();
+  return new Promise((resolve, reject) => {
+    const transaccion = db.transaction(ALMACEN, modo);
+    const pedido = accion(transaccion.objectStore(ALMACEN));
+    transaccion.oncomplete = () => resolve(pedido.result);
+    transaccion.onerror = () => reject(transaccion.error);
+    transaccion.onabort = () => reject(transaccion.error);
+  });
+}
+
+export const guardarEnCola = (item) => operar('readwrite', (a) => a.put(item));
+export const quitarDeCola = (uuid) => operar('readwrite', (a) => a.delete(uuid));
+const buscarEnCola = (uuid) => operar('readonly', (a) => a.get(uuid));
+
+export async function leerCola(usuarioId) {
+  const todos = await operar('readonly', (a) => a.getAll());
+  return todos
+    .filter((i) => i.usuarioId === usuarioId)
+    .sort((a, b) => a.escaneadoAt.localeCompare(b.escaneadoAt));
+}
+
+async function enviar(uuid) {
+  const item = await buscarEnCola(uuid);
+  if (!item) return { estado: 'ok' };
+  if (item.estado !== 'pendiente') return { estado: item.estado, info: item.info, error: item.error };
+
+  try {
+    const { data } = await apiClient.post(
+      `/api/conteo/entregas/${item.entregaId}/paquetes`,
+      {
+        uuid: item.uuid,
+        codigo: item.codigo,
+        texto: item.texto,
+        formato: item.formato,
+        escaneado_at: item.escaneadoAt,
+        motivo: item.motivo,
+        foto: item.foto ? await blobABase64(item.foto) : null,
+        miniatura: item.miniatura ? await blobABase64(item.miniatura) : null,
+      },
+      { timeout: 20000 }
+    );
+    await quitarDeCola(uuid);
+    return { estado: 'ok', paquete: data.paquete };
+  } catch (err) {
+    const estadoHttp = err.response?.status;
+    const info = err.response?.data?.duplicado;
+    if (estadoHttp === 409 && info) {
+      await guardarEnCola({ ...item, estado: 'duplicado', info });
+      return { estado: 'duplicado', info };
+    }
+    // El servidor lo rechazó (entrega finalizada, sin permiso): reintentar no sirve.
+    if ([400, 403, 404, 413].includes(estadoHttp)) {
+      const error = err.response.data?.error || 'El servidor no aceptó este escaneo';
+      await guardarEnCola({ ...item, estado: 'rechazado', error });
+      return { estado: 'rechazado', error };
+    }
+    // Sin señal, servidor caído o sesión vencida: queda pendiente.
+    return { estado: 'pendiente' };
+  }
+}
+
+// Los envíos van de a uno: así se conserva el orden y nada se manda dos veces a la vez.
+let cadena = Promise.resolve();
+
+export function enviarEscaneo(uuid) {
+  const turno = cadena.then(() => enviar(uuid));
+  cadena = turno.catch(() => {});
+  return turno;
+}
+
+// Reintenta todo lo pendiente. Devuelve los resultados que cambiaron de estado.
+export async function enviarPendientes(usuarioId) {
+  const pendientes = (await leerCola(usuarioId)).filter((i) => i.estado === 'pendiente');
+  const cambios = [];
+  for (const item of pendientes) {
+    const resultado = await enviarEscaneo(item.uuid);
+    if (resultado.estado === 'pendiente') break; // sigue sin conexión
+    cambios.push({ ...resultado, item });
+  }
+  return cambios;
+}
+
+export function nuevoUuid() {
+  if (crypto.randomUUID) return crypto.randomUUID();
+  return '10000000-1000-4000-8000-100000000000'.replace(/[018]/g, (c) =>
+    (Number(c) ^ (crypto.getRandomValues(new Uint8Array(1))[0] & (15 >> (Number(c) / 4)))).toString(16));
+}

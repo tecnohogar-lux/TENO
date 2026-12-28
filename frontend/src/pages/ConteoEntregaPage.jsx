@@ -3,6 +3,7 @@ import { useCallback, useEffect, useRef, useState } from 'react';
 import { Link, useNavigate, useParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import CamaraEscaner from '../components/conteo/CamaraEscaner';
+import EntregaLista from '../components/conteo/EntregaLista';
 import EnviarEntrega from '../components/conteo/EnviarEntrega';
 import FirmaPad from '../components/conteo/FirmaPad';
 import { FotoLocal, FotoServidor, VisorFoto } from '../components/conteo/Fotos';
@@ -63,6 +64,7 @@ export default function ConteoEntregaPage() {
   const [dialogo, setDialogo] = useState(null); // { tipo: 'eliminar' | 'reenvio', ... }
   const [manual, setManual] = useState(null); // texto del ingreso manual, o null si está cerrado
   const [paso, setPaso] = useState('escanear'); // escanear | firmar
+  const [recienFinalizada, setRecienFinalizada] = useState(false);
   const [firma, setFirma] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [destello, setDestello] = useState(null);
@@ -384,17 +386,22 @@ export default function ConteoEntregaPage() {
   async function finalizar() {
     const ok = await pedir(() => apiClient.post(`/api/conteo/entregas/${entregaId}/finalizar`, { firma }));
     if (!ok) return;
-    await cargar();
+    setDatos((actual) => ({ ...actual, entrega: { ...actual.entrega, finalizada_at: new Date().toISOString(), firma } }));
     setPaso('escanear');
     setFirma('');
+    setRecienFinalizada(true);
     window.scrollTo(0, 0);
+    cargar();
   }
 
   async function reabrir() {
     if (!(await confirm('Se borra la firma y se podrán agregar o eliminar paquetes. El chofer tendrá que firmar de nuevo.', {
       title: '¿Reabrir la entrega?', confirmLabel: 'Reabrir',
     }))) return;
-    if (await pedir(() => apiClient.post(`/api/conteo/entregas/${entregaId}/reabrir`))) await cargar();
+    if (!(await pedir(() => apiClient.post(`/api/conteo/entregas/${entregaId}/reabrir`)))) return;
+    await cargar();
+    setRecienFinalizada(false);
+    window.scrollTo(0, 0);
   }
 
   async function anular() {
@@ -416,6 +423,24 @@ export default function ConteoEntregaPage() {
             </button>
           )}
         </div>
+      </Layout>
+    );
+  }
+
+  if (recienFinalizada) {
+    return (
+      <Layout>
+        {error && <div className="conteo"><div className="alert alert-error">{error}</div></div>}
+        <EntregaLista
+          entrega={entrega}
+          paquetes={paquetes}
+          puedeReabrir={user.role === 'admin'}
+          ocupado={guardando}
+          onReabrir={reabrir}
+          onInicio={() => navigate('/conteo')}
+          onDetalle={() => { setRecienFinalizada(false); window.scrollTo(0, 0); }}
+        />
+        {dialogoConfirmar}
       </Layout>
     );
   }

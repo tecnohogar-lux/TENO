@@ -425,3 +425,49 @@
   border-color: var(--color-danger);
   margin-top: 24px;
 }
+
+/* Al finalizar una entrega */
+.conteo-exito {
+  text-align: center;
+}
+
+.conteo-exito svg {
+  display: block;
+  width: 144px;
+  height: 144px;
+  margin: 16px auto 16px;
+}
+
+.conteo-exito circle {
+  fill: #1f9d55;
+}
+
+.conteo-exito path {
+  fill: none;
+  stroke: #fff;
+  stroke-width: 9;
+  stroke-linecap: round;
+  stroke-linejoin: round;
+}
+
+.conteo-exito h1 {
+  margin: 0;
+}
+
+.conteo-exito-total {
+  margin: 4px 0 0;
+  font-size: 22px;
+  font-weight: 800;
+}
+
+.conteo-enlace {
+  min-height: 44px;
+  margin-top: 12px;
+  padding: 0 8px;
+  border: 0;
+  background: none;
+  color: var(--color-accent-text);
+  font: inherit;
+  text-decoration: underline;
+  cursor: pointer;
+}

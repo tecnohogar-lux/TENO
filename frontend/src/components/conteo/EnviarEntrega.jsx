@@ -5,25 +5,14 @@ import { useState } from 'react';
 import {
   descargarBlob, descargarExcel, nombreArchivo, pdfEntrega, textoEntrega,
 } from '../../utils/conteoExportar';
-import { pedirFoto } from './Fotos';
-
-const POR_TANDA = 10; // máximo de archivos que los teléfonos comparten de una vez
+import CompartirFotos from './CompartirFotos';
 
 const puedeCompartir = (archivos) => Boolean(navigator.canShare?.({ files: archivos }));
 
 export default function EnviarEntrega({ entrega, paquetes }) {
   const [pdf, setPdf] = useState(null);
-  const [tanda, setTanda] = useState(0);
-  const [fotos, setFotos] = useState(null);
   const [ocupado, setOcupado] = useState('');
   const [aviso, setAviso] = useState('');
-
-  const conFoto = paquetes
-    .filter((p) => !p.eliminado_at && p.tiene_foto)
-    .sort((a, b) => a.escaneado_at.localeCompare(b.escaneado_at));
-  const tandas = Math.ceil(conFoto.length / POR_TANDA);
-  const desde = tanda * POR_TANDA + 1;
-  const hasta = Math.min(conFoto.length, desde + POR_TANDA - 1);
 
   async function hacer(mensaje, tarea) {
     setOcupado(mensaje);
@@ -60,25 +49,6 @@ export default function EnviarEntrega({ entrega, paquetes }) {
     }
   });
 
-  const prepararFotos = () => hacer('fotos', async () => {
-    const archivos = [];
-    for (const p of conFoto.slice(desde - 1, hasta)) {
-      const blob = await pedirFoto(p.id, { version: p.foto_tomada_at });
-      archivos.push(new File([blob], `${p.codigo.replace(/[^\w-]+/g, '_')}.jpg`, { type: 'image/jpeg' }));
-    }
-    setFotos(archivos);
-  });
-
-  const enviarFotos = () => hacer('enviando', async () => {
-    if (puedeCompartir(fotos)) await navigator.share({ files: fotos });
-    else {
-      fotos.forEach((f) => descargarBlob(f, f.name));
-      setAviso('Este navegador no permite compartir archivos: las fotos se descargaron.');
-    }
-    setFotos(null);
-    setTanda((t) => (t + 1) % tandas);
-  });
-
   return (
     <section className="conteo-enviar">
       <h2>Reenviar esta entrega</h2>
@@ -98,17 +68,7 @@ export default function EnviarEntrega({ entrega, paquetes }) {
         </button>
       )}
 
-      {tandas > 0 && (
-        fotos ? (
-          <button type="button" className="btn btn-primary conteo-grande" onClick={enviarFotos} disabled={Boolean(ocupado)}>
-            Enviar fotos {desde} a {hasta}
-          </button>
-        ) : (
-          <button type="button" className="btn btn-secondary conteo-grande" onClick={prepararFotos} disabled={Boolean(ocupado)}>
-            {ocupado === 'fotos' ? 'Preparando fotos…' : `Preparar fotos sueltas ${desde} a ${hasta} (de ${conFoto.length})`}
-          </button>
-        )
-      )}
+      <CompartirFotos paquetes={paquetes} />
 
       <div className="conteo-fila">
         {pdf && (

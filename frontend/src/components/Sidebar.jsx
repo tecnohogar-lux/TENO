@@ -63,6 +63,7 @@ const MODULE_GROUPS = [
     items: [
       { path: '/reports', label: 'Reportes', roles: ['vendedor', 'operador', 'admin', 'caja'] },
       { path: '/consolidado-mensual', label: 'Consolidado mensual', roles: ['operador', 'admin'] },
+      { path: '/prueba-camara', label: 'Conteo de etiquetas (prueba)', roles: ['operador', 'admin'] },
       { path: '/audit', label: 'Auditoría', roles: ['admin'] },
     ],
   },

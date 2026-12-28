@@ -7,6 +7,7 @@ import './styles/formulario-etiqueta.css';
 import './styles/dashboard.css';
 import './styles/consolidado.css';
 import './styles/reportes.css';
+import './styles/conteo.css';
 import { applyTheme } from './utils/theme';
 
 try {

@@ -34,6 +34,7 @@ const ShippingCostsPage = lazy(() => import('./pages/ShippingCostsPage'));
 const CashRegisterPage = lazy(() => import('./pages/CashRegisterPage'));
 const GastosPage = lazy(() => import('./pages/GastosPage'));
 const SettingsPage = lazy(() => import('./pages/SettingsPage'));
+const PruebaCamaraPage = lazy(() => import('./pages/PruebaCamaraPage'));
 
 function PageLoader() {
   return (
@@ -94,6 +95,7 @@ export default function App() {
         <Route path="/trash" element={<ProtectedRoute roles={['admin']}><TrashPage /></ProtectedRoute>} />
         <Route path="/consolidado-mensual" element={<ProtectedRoute roles={['operador', 'admin']}><ConsolidadoMensualPage /></ProtectedRoute>} />
         <Route path="/audit" element={<ProtectedRoute roles={['admin']}><AuditPage /></ProtectedRoute>} />
+        <Route path="/prueba-camara" element={<ProtectedRoute roles={['operador', 'admin']}><PruebaCamaraPage /></ProtectedRoute>} />
         <Route path="/preferences" element={<ProtectedRoute roles={STAFF_ROLES}><PreferencesPage /></ProtectedRoute>} />
 
         <Route path="/" element={<DefaultRedirect />} />

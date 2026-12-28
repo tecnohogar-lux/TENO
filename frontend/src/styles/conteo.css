@@ -1,0 +1,156 @@
+/* Conteo de etiquetas: pensado primero para el teléfono. */
+.conteo {
+  max-width: 520px;
+  margin: 0 auto;
+}
+
+.conteo h1 {
+  font-size: 22px;
+  margin: 0 0 4px;
+}
+
+.conteo-ayuda {
+  color: var(--color-text-muted);
+  font-size: 14px;
+  margin: 8px 0;
+}
+
+.conteo-contador {
+  font-size: 16px;
+  margin: 12px 0;
+}
+
+.conteo-contador strong {
+  font-size: 44px;
+  font-weight: 800;
+  line-height: 1;
+}
+
+/* El visor tiene la misma proporción que la cámara: lo que se ve es lo que se guarda. */
+.conteo-visor {
+  position: relative;
+  margin: 0 auto;
+  width: min(100%, calc(64vh * var(--proporcion)));
+  aspect-ratio: var(--proporcion);
+  background: #000;
+  border-radius: var(--radius-md);
+  overflow: hidden;
+}
+
+/* Sin display:none: algunos teléfonos dejan de actualizar la imagen de un video oculto así. */
+.conteo-visor--oculto {
+  position: absolute;
+  width: 1px;
+  opacity: 0;
+  pointer-events: none;
+}
+
+.conteo-visor video {
+  width: 100%;
+  height: 100%;
+  display: block;
+}
+
+.conteo-recuadro {
+  position: absolute;
+  border: 3px solid #fff;
+  border-radius: 8px;
+  box-shadow: 0 0 0 100vmax rgba(0, 0, 0, 0.35);
+  pointer-events: none;
+}
+
+.btn.conteo-grande {
+  width: 100%;
+  min-height: 52px;
+  justify-content: center;
+  font-size: 16px;
+  margin-top: 10px;
+}
+
+.conteo-resultado {
+  border: 2px solid var(--color-success);
+  border-radius: var(--radius-md);
+  padding: 14px;
+}
+
+.conteo-resultado--duplicado {
+  border-color: var(--color-danger);
+}
+
+.conteo-veredicto {
+  font-size: 20px;
+  font-weight: 800;
+  margin: 0;
+}
+
+.conteo-codigo {
+  font-size: 30px;
+  font-weight: 800;
+  margin: 4px 0;
+  overflow-wrap: anywhere;
+}
+
+.conteo-foto {
+  display: block;
+  width: 100%;
+  border-radius: 8px;
+}
+
+.conteo-resultado details {
+  margin-top: 10px;
+  font-size: 13px;
+  overflow-wrap: anywhere;
+}
+
+.conteo-resultado summary {
+  min-height: 44px;
+  display: flex;
+  align-items: center;
+  cursor: pointer;
+}
+
+.conteo-pruebas {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 8px;
+  margin-top: 20px;
+}
+
+.conteo-pruebas .btn {
+  min-height: 44px;
+}
+
+/* Destello a pantalla completa: el aviso que se ve aunque el teléfono esté en silencio. */
+.conteo-destello {
+  position: fixed;
+  inset: 0;
+  z-index: 2000;
+  pointer-events: none;
+  animation: conteo-destello 0.7s ease-out forwards;
+}
+
+.conteo-destello--correcto {
+  background: #1f9d55;
+}
+
+.conteo-destello--duplicado {
+  background: #d0342c;
+}
+
+@keyframes conteo-destello {
+  0%,
+  45% {
+    opacity: 0.85;
+  }
+
+  100% {
+    opacity: 0;
+  }
+}
+
+@media (prefers-reduced-motion: reduce) {
+  .conteo-destello {
+    animation: none;
+    opacity: 0.6;
+  }
+}

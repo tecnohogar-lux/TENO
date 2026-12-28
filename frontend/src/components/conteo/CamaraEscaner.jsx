@@ -9,7 +9,7 @@ import {
 } from '../../utils/lecturaEtiquetas';
 import { prepararSonido } from '../../utils/avisosEscaneo';
 
-const ESPERA_QR_MS = 500; // tras ver una barra, margen para que aparezca un QR
+const ESPERA_QR_MS = 250; // tras ver una barra, margen para que aparezca un QR
 const PAUSA_MS = 80;
 const OLVIDAR_MS = 1000;
 

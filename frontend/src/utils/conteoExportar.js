@@ -36,7 +36,6 @@ export async function descargarExcel(filas, archivo) {
     Estado: p.eliminado_at ? 'Eliminado' : 'Entregado',
     'Eliminado por': p.eliminado_por || '',
     'Fecha de eliminación': p.eliminado_at ? formatDate(p.eliminado_at) : '',
-    'Motivo de eliminación': p.motivo_eliminacion || '',
   })));
   hoja['!cols'] = [8, 17, 24, 13, 20, 17, 20, 7, 28, 11, 20, 17, 28].map((wch) => ({ wch }));
   const libro = XLSX.utils.book_new();

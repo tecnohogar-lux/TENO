@@ -12,20 +12,23 @@ import useAuth from '../hooks/useAuth';
 import useColaConteo from '../hooks/useColaConteo';
 import useConfirm from '../hooks/useConfirm';
 import {
-  enviarEscaneo, guardarEnCola, nuevoUuid, quitarDeCola,
+  cambiarEnCola, descartarEscaneo, enviarEscaneo, guardarEnCola, nuevoUuid, paqueteDe,
 } from '../utils/colaConteo';
 import { avisarCorrecto, avisarDuplicado, prepararSonido } from '../utils/avisosEscaneo';
-import { blobABase64, normalizarCodigo, prepararFotos } from '../utils/lecturaEtiquetas';
+import {
+  barrasEnLaFoto, blobABase64, normalizarCodigo, prepararFotos,
+} from '../utils/lecturaEtiquetas';
 import { formatDate, formatHora } from '../utils/format';
 
-const ESPERA_SERVIDOR_MS = 2500;
-const PAUSA_TRAS_LEER_MS = 700;
+const PAUSA_TRAS_LEER_MS = 500;
+const ATRASO_MS = 5000; // un envío que tarda más que esto se muestra como "sin enviar"
 
 const esperar = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
 const claveCache = (id) => `teno_conteo_entrega_${id}`;
+const claveHermanos = (id) => `teno_conteo_hermanos_${id}`;
 
-function leerCache(id) {
-  try { return JSON.parse(localStorage.getItem(claveCache(id))); } catch { return null; }
+function leerJson(clave) {
+  try { return JSON.parse(localStorage.getItem(clave)); } catch { return null; }
 }
 
 function textoDuplicado(info) {
@@ -40,7 +43,12 @@ export default function ConteoEntregaPage() {
   const navigate = useNavigate();
   const { confirm, dialog: dialogoConfirmar } = useConfirm();
   const camaraRef = useRef(null);
-  const enCursoRef = useRef(null);
+  const guardadosRef = useRef(new Map()); // uuid -> promesa de haberlo guardado en el teléfono
+  const descartadosRef = useRef(new Set());
+  const reenviadosRef = useRef(new Set());
+  const otrosRef = useRef(new Set()); // códigos registrados en otras entregas
+  const hermanosRef = useRef(null); // segundo código de una etiqueta -> el que se contó
+  if (hermanosRef.current === null) hermanosRef.current = leerJson(claveHermanos(entregaId)) || {};
 
   const [datos, setDatos] = useState(null);
   const [sinConexion, setSinConexion] = useState(false);
@@ -48,6 +56,8 @@ export default function ConteoEntregaPage() {
   const [error, setError] = useState('');
   const [ocupado, setOcupado] = useState(false);
   const [duplicado, setDuplicado] = useState(null); // { codigo, info, uuid }
+  const [misma, setMisma] = useState(null); // { lectura, canvas, principal }
+  const [recientes, setRecientes] = useState([]); // leídos que aún no terminan de guardarse
   const [ultimo, setUltimo] = useState(null); // { uuid, codigo, estado }
   const [retomar, setRetomar] = useState(null); // { codigo, paqueteId } o { codigo, uuid }
   const [dialogo, setDialogo] = useState(null); // { tipo: 'eliminar' | 'reenvio', ... }
@@ -61,7 +71,12 @@ export default function ConteoEntregaPage() {
   const cargar = useCallback(async () => {
     try {
       const { data } = await apiClient.get(`/api/conteo/entregas/${entregaId}`);
-      setDatos(data);
+      // Se conserva lo que se confirmó mientras llegaba esta respuesta (el servidor no quita paquetes).
+      setDatos((actual) => {
+        if (actual?.entrega.id !== data.entrega.id) return data;
+        const ids = new Set(data.paquetes.map((p) => p.id));
+        return { ...data, paquetes: [...actual.paquetes.filter((p) => !ids.has(p.id)), ...data.paquetes] };
+      });
       setSinConexion(false);
       setErrorCarga('');
     } catch (err) {
@@ -69,7 +84,7 @@ export default function ConteoEntregaPage() {
         setErrorCarga(err.response.data?.error || 'No se pudo cargar la entrega');
         return;
       }
-      const guardado = leerCache(entregaId);
+      const guardado = leerJson(claveCache(entregaId));
       setSinConexion(true);
       if (guardado) setDatos((actual) => actual || guardado);
       else setErrorCarga('Sin conexión: no se pudo cargar la entrega');
@@ -77,6 +92,12 @@ export default function ConteoEntregaPage() {
   }, [entregaId]);
 
   useEffect(() => { cargar(); }, [cargar]);
+
+  useEffect(() => {
+    apiClient.get('/api/conteo/codigos', { params: { excepto: entregaId } })
+      .then(({ data }) => { otrosRef.current = new Set(data.codigos); })
+      .catch(() => {}); // sin la lista, el repetido avisa cuando responde el servidor
+  }, [entregaId]);
 
   // Se quita solo: si la animación no corre, el color no debe quedarse tapando la pantalla.
   useEffect(() => {
@@ -101,100 +122,146 @@ export default function ConteoEntregaPage() {
       : { ...actual, paquetes: [paquete, ...actual.paquetes] }));
   }, []);
 
-  // Escaneos que se enviaron en segundo plano (al volver la señal).
-  const { cola, recargar: recargarCola } = useColaConteo(user.id, (cambios) => {
-    let avisarRepetido = false;
-    cambios.forEach((c) => {
-      if (c.item.entregaId !== entregaId) return;
-      if (c.paquete) agregarPaquete(c.paquete);
-      if (c.estado === 'duplicado' && enCursoRef.current !== c.item.uuid) avisarRepetido = true;
-    });
-    if (avisarRepetido) avisar('duplicado');
+  // Respuestas del servidor: las subidas van en segundo plano mientras se sigue escaneando.
+  const { cola, recargar: recargarCola } = useColaConteo(user.id, ({
+    estado, item, paquete, info, error: motivoRechazo,
+  }) => {
+    if (item.entregaId !== entregaId) return;
+    const cambiarUltimo = (cambio) => setUltimo((u) => (u?.uuid === item.uuid ? cambio && { ...u, ...cambio } : u));
+    if (estado === 'pendiente') { cambiarUltimo({ estado: 'pendiente' }); return; }
     setSinConexion(false);
+    if (estado === 'ok') {
+      agregarPaquete(paquete);
+      cambiarUltimo({ estado: 'ok' });
+      if (item.dudoso) {
+        // Parecía repetido y no lo era (se borró el anterior): se cuenta.
+        setDuplicado((d) => (d?.uuid === item.uuid ? null : d));
+        avisar('correcto');
+      }
+      return;
+    }
+    cambiarUltimo(null);
+    // Ya se resolvió en pantalla antes de que llegara la respuesta.
+    if (descartadosRef.current.has(item.uuid) || (reenviadosRef.current.has(item.uuid) && !item.motivo)) return;
+    if (estado === 'duplicado') {
+      if (!item.dudoso) avisar('duplicado'); // los dudosos ya sonaron al leerlos
+      setDuplicado({ codigo: item.codigo, uuid: item.uuid, info });
+    } else {
+      avisar('duplicado');
+      setDuplicado((d) => (d?.uuid === item.uuid ? null : d));
+      setError(`${item.codigo}: ${motivoRechazo}`);
+    }
   });
 
   const paquetes = datos?.paquetes ?? [];
   const entrega = datos?.entrega;
+  const vivos = paquetes.filter((p) => !p.eliminado_at);
   const colaEntrega = cola.filter((i) => i.entregaId === entregaId);
+  const enTelefono = [
+    ...colaEntrega,
+    ...recientes.filter((r) => r.entregaId === entregaId && !colaEntrega.some((c) => c.uuid === r.uuid)),
+  ].filter((i) => !descartadosRef.current.has(i.uuid));
   const enServidor = new Set(paquetes.map((p) => p.uuid));
-  const pendientes = colaEntrega.filter((i) => i.estado === 'pendiente' && !enServidor.has(i.uuid));
-  const porRevisar = colaEntrega.filter((i) => i.estado !== 'pendiente');
-  const total = paquetes.filter((p) => !p.eliminado_at).length + pendientes.length;
+  const pendientes = enTelefono.filter((i) => i.estado === 'pendiente' && !i.dudoso && !enServidor.has(i.uuid));
+  const porRevisar = enTelefono.filter((i) => (i.estado !== 'pendiente' || i.dudoso) && i.uuid !== duplicado?.uuid);
+  const atrasado = (i) => sinConexion || Date.now() - Date.parse(i.escaneadoAt) > ATRASO_MS;
+  const sinEnviar = pendientes.filter(atrasado).length;
+  const total = vivos.length + pendientes.length;
   const finalizada = Boolean(entrega?.finalizada_at);
   const editable = Boolean(entrega) && !finalizada && (entrega.usuario_id === user.id || user.role === 'admin');
-  const leyendo = !ocupado && !duplicado && !retomar && !dialogo && manual === null && !foto;
+  const leyendo = !ocupado && !duplicado && !misma && !retomar && !dialogo && manual === null && !foto;
 
-  async function registrar({ codigo, texto, formato }, canvas) {
+  // Un respiro tras cada lectura para alcanzar a ver el resultado.
+  async function pausa() {
     setOcupado(true);
-    setError('');
-    setUltimo(null);
+    await esperar(PAUSA_TRAS_LEER_MS);
+    setOcupado(false);
+  }
+
+  async function anotarHermanos(codigo, canvas) {
     try {
-      const previo = paquetes.find((p) => !p.eliminado_at && p.codigo === codigo);
-      const enCola = colaEntrega.find((i) => i.codigo === codigo);
-      if (previo || enCola) {
-        avisar('duplicado');
-        setDuplicado({
-          codigo,
-          info: {
-            misma_entrega: true,
-            usuario: previo?.escaneado_por || user.name,
-            escaneado_at: previo?.escaneado_at || enCola.escaneadoAt,
-          },
-        });
-        return;
-      }
+      const otros = (await barrasEnLaFoto(canvas)).filter((c) => c !== codigo);
+      if (otros.length === 0) return;
+      otros.forEach((c) => { hermanosRef.current[c] = codigo; });
+      localStorage.setItem(claveHermanos(entregaId), JSON.stringify(hermanosRef.current));
+    } catch {
+      // Es una ayuda: si falla, el escaneo se guarda igual.
+    }
+  }
 
-      const item = {
-        uuid: nuevoUuid(),
-        entregaId,
-        usuarioId: user.id,
-        codigo,
-        texto,
-        formato,
-        escaneadoAt: new Date().toISOString(),
-        estado: 'pendiente',
-        ...(await prepararFotos(canvas)),
-      };
-      await guardarEnCola(item);
-      enCursoRef.current = item.uuid;
+  async function guardarYEnviar(item, canvas) {
+    try {
+      await esperar(30); // que se vea el aviso antes de ponerse a comprimir
+      if (item.formato !== 'manual' && item.formato !== 'QRCode') await anotarHermanos(item.codigo, canvas);
+      await guardarEnCola({ ...item, ...(await prepararFotos(canvas)) });
       await recargarCola();
-      setUltimo({ uuid: item.uuid, codigo, estado: 'enviando' });
-
-      const envio = enviarEscaneo(item.uuid);
-      const resultado = await Promise.race([
-        envio,
-        esperar(ESPERA_SERVIDOR_MS).then(() => ({ estado: 'lento' })),
-      ]);
-
-      if (resultado.estado === 'duplicado') {
-        avisar('duplicado');
-        setUltimo(null);
-        setDuplicado({ codigo, info: resultado.info, uuid: item.uuid });
-      } else if (resultado.estado === 'rechazado') {
-        avisar('duplicado');
-        setUltimo(null);
-        setError(resultado.error);
-      } else {
-        avisar('correcto');
-        if (resultado.paquete) agregarPaquete(resultado.paquete);
-        setUltimo({ uuid: item.uuid, codigo, estado: resultado.estado === 'ok' ? 'ok' : 'pendiente' });
-        if (resultado.estado !== 'ok') {
-          envio.then(async (tarde) => {
-            if (tarde.paquete) agregarPaquete(tarde.paquete);
-            if (tarde.estado === 'duplicado') avisar('duplicado');
-            await recargarCola();
-          });
-        }
-      }
-      await recargarCola();
-      await esperar(PAUSA_TRAS_LEER_MS);
+      if (!descartadosRef.current.has(item.uuid)) enviarEscaneo(item.uuid).catch(() => {});
     } catch (e) {
       avisar('duplicado');
-      setError(`No se pudo guardar el escaneo en el teléfono: ${e?.message || 'sin espacio'}`);
+      setUltimo(null);
+      setError(`No se pudo guardar ${item.codigo} en el teléfono (${e?.message || 'sin espacio'}). Escanéalo de nuevo.`);
     } finally {
-      enCursoRef.current = null;
-      setOcupado(false);
+      setRecientes((lista) => lista.filter((r) => r.uuid !== item.uuid));
     }
+  }
+
+  // Suena y cuenta al instante; la foto se comprime y se sube después.
+  function anotar({ codigo, texto, formato }, canvas) {
+    const item = {
+      uuid: nuevoUuid(),
+      entregaId,
+      usuarioId: user.id,
+      codigo,
+      texto,
+      formato,
+      escaneadoAt: new Date().toISOString(),
+      estado: 'pendiente',
+      dudoso: otrosRef.current.has(codigo),
+    };
+    setRecientes((lista) => [...lista, item]);
+    if (item.dudoso) {
+      avisar('duplicado');
+      setUltimo(null);
+      setDuplicado({ codigo, uuid: item.uuid, info: null });
+    } else {
+      avisar('correcto');
+      setUltimo({ uuid: item.uuid, codigo, estado: 'enviando' });
+    }
+    guardadosRef.current.set(item.uuid, guardarYEnviar(item, canvas));
+  }
+
+  function registrar(lectura, canvas) {
+    const { codigo, formato } = lectura;
+    setError('');
+    const previo = vivos.find((p) => p.codigo === codigo);
+    const enCola = enTelefono.find((i) => i.codigo === codigo);
+    const principal = hermanosRef.current[codigo];
+    if (previo || enCola) {
+      avisar('duplicado');
+      setUltimo(null);
+      setDuplicado(enCola?.estado === 'duplicado' ? { codigo, uuid: enCola.uuid, info: enCola.info } : {
+        codigo,
+        info: {
+          misma_entrega: true,
+          usuario: previo?.escaneado_por || user.name,
+          escaneado_at: previo?.escaneado_at || enCola.escaneadoAt,
+        },
+      });
+    } else if (principal && formato !== 'QRCode' && formato !== 'manual'
+      && [...vivos, ...enTelefono].some((p) => p.codigo === principal)) {
+      avisar('duplicado');
+      setUltimo(null);
+      setMisma({ lectura, canvas, principal });
+    } else {
+      anotar(lectura, canvas);
+    }
+    return pausa();
+  }
+
+  function esOtroPaquete() {
+    delete hermanosRef.current[misma.lectura.codigo];
+    setMisma(null);
+    anotar(misma.lectura, misma.canvas);
   }
 
   function guardarManual(e) {
@@ -211,28 +278,28 @@ export default function ConteoEntregaPage() {
     registrar({ codigo, texto: manual.trim(), formato: 'manual' }, canvas);
   }
 
-  async function descartar(uuid) {
-    if (uuid) {
-      await quitarDeCola(uuid);
-      await recargarCola();
-    }
+  function descartar(uuid) {
     setDuplicado(null);
+    if (!uuid) return;
+    descartadosRef.current.add(uuid);
+    setRecientes((lista) => lista.filter((r) => r.uuid !== uuid));
+    Promise.resolve(guardadosRef.current.get(uuid))
+      .then(() => descartarEscaneo(uuid))
+      .then(recargarCola)
+      .catch(() => {});
   }
 
   async function reenviar(motivo) {
-    const item = colaEntrega.find((i) => i.uuid === dialogo.uuid);
-    setGuardando(true);
-    if (item) {
-      await guardarEnCola({ ...item, estado: 'pendiente', motivo });
-      const resultado = await enviarEscaneo(item.uuid);
-      await recargarCola();
-      if (resultado.paquete) agregarPaquete(resultado.paquete);
-      avisar(resultado.estado === 'ok' || resultado.estado === 'pendiente' ? 'correcto' : 'duplicado');
-      if (resultado.error) setError(resultado.error);
-    }
-    setGuardando(false);
+    const { uuid } = dialogo;
     setDialogo(null);
     setDuplicado(null);
+    setError('');
+    reenviadosRef.current.add(uuid);
+    avisar('correcto');
+    await guardadosRef.current.get(uuid);
+    await cambiarEnCola(uuid, { estado: 'pendiente', motivo, dudoso: false });
+    await recargarCola();
+    enviarEscaneo(uuid).catch(() => {});
   }
 
   // Devuelve true si salió bien; si no, deja el mensaje en pantalla.
@@ -250,12 +317,30 @@ export default function ConteoEntregaPage() {
     }
   }
 
-  async function eliminar(motivo) {
-    const ok = await pedir(() => apiClient.post(`/api/conteo/paquetes/${dialogo.paquete.id}/eliminar`, { motivo }));
-    if (!ok) return;
-    setDialogo(null);
+  async function eliminar(paquete) {
+    if (!(await confirm('Queda en la lista como eliminado y no suma al total.', {
+      title: `¿Eliminar ${paquete.codigo}?`, confirmLabel: 'Eliminar', danger: true,
+    }))) return;
+    if (!(await pedir(() => apiClient.post(`/api/conteo/paquetes/${paquete.id}/eliminar`)))) return;
+    setDatos((actual) => ({
+      ...actual,
+      paquetes: actual.paquetes.map((p) => (p.id === paquete.id
+        ? { ...p, eliminado_at: new Date().toISOString(), eliminado_por: user.name }
+        : p)),
+    }));
     setUltimo(null);
-    await cargar();
+    cargar();
+  }
+
+  async function borrarEntrega() {
+    if (!(await confirm(`Se borran la entrega, sus paquetes (${vivos.length}), las fotos y la firma. No se puede recuperar.`, {
+      title: `¿Borrar la entrega #${entregaId}?`, confirmLabel: 'Borrar entrega', danger: true,
+    }))) return;
+    if (!(await pedir(() => apiClient.delete(`/api/conteo/entregas/${entregaId}`)))) return;
+    await Promise.all(colaEntrega.map((i) => descartarEscaneo(i.uuid)));
+    localStorage.removeItem(claveCache(entregaId));
+    localStorage.removeItem(claveHermanos(entregaId));
+    navigate(finalizada ? '/conteo/historial' : '/conteo');
   }
 
   function abrirRetomar(objetivo) {
@@ -264,40 +349,44 @@ export default function ConteoEntregaPage() {
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
-  async function tomarFoto() {
+  async function cambiarFoto({ codigo, uuid, paqueteId }, canvas) {
+    try {
+      const fotos = await prepararFotos(canvas);
+      if (uuid) {
+        await guardadosRef.current.get(uuid);
+        if (await cambiarEnCola(uuid, fotos)) {
+          await recargarCola();
+          return;
+        }
+      }
+      const id = paqueteId || paqueteDe(uuid) || paquetes.find((p) => p.uuid === uuid)?.id;
+      await apiClient.put(`/api/conteo/paquetes/${id}/foto`, {
+        foto: await blobABase64(fotos.foto),
+        miniatura: await blobABase64(fotos.miniatura),
+      });
+      await cargar();
+    } catch (err) {
+      setError(`No se pudo guardar la nueva foto de ${codigo}: ${err.response?.data?.error || 'sin conexión'}. Repítela.`);
+    }
+  }
+
+  function tomarFoto() {
     const canvas = camaraRef.current?.capturar();
     if (!canvas) {
       setError('Enciende la cámara para tomar la foto');
       return;
     }
-    setGuardando(true); // comprimir puede tardar: que no se toque dos veces
-    const fotos = await prepararFotos(canvas);
-    const enCola = retomar.uuid && colaEntrega.find((i) => i.uuid === retomar.uuid);
-    if (enCola) {
-      await guardarEnCola({ ...enCola, ...fotos });
-      await recargarCola();
-      setRetomar(null);
-      setGuardando(false);
-      return;
-    }
-    const paqueteId = retomar.paqueteId || paquetes.find((p) => p.uuid === retomar.uuid)?.id;
-    const ok = await pedir(async () => {
-      await apiClient.put(`/api/conteo/paquetes/${paqueteId}/foto`, {
-        foto: await blobABase64(fotos.foto),
-        miniatura: await blobABase64(fotos.miniatura),
-      });
-    });
-    if (!ok) return;
+    avisar('correcto');
+    cambiarFoto(retomar, canvas);
     setRetomar(null);
-    await cargar();
   }
 
   async function finalizar() {
     const ok = await pedir(() => apiClient.post(`/api/conteo/entregas/${entregaId}/finalizar`, { firma }));
     if (!ok) return;
+    await cargar();
     setPaso('escanear');
     setFirma('');
-    await cargar();
     window.scrollTo(0, 0);
   }
 
@@ -321,6 +410,11 @@ export default function ConteoEntregaPage() {
         <div className="conteo">
           <Link to="/conteo" className="conteo-volver">← Entregas</Link>
           {errorCarga ? <div className="alert alert-error">{errorCarga}</div> : <div className="page-loading"><div className="spinner" /></div>}
+          {errorCarga === 'La entrega no existe' && colaEntrega.length > 0 && (
+            <button type="button" className="btn btn-secondary conteo-grande" onClick={() => colaEntrega.forEach((i) => descartar(i.uuid))}>
+              Descartar los escaneos guardados ({colaEntrega.length})
+            </button>
+          )}
         </div>
       </Layout>
     );
@@ -339,7 +433,7 @@ export default function ConteoEntregaPage() {
             <span>{total === 1 ? 'paquete' : 'paquetes'} · entrega #{entrega.id}</span>
             <span className="conteo-barra-nota">Chofer {entrega.chofer} · escanea {entrega.usuario}</span>
           </div>
-          {pendientes.length > 0 && <em>{pendientes.length} sin enviar</em>}
+          {sinEnviar > 0 && <em>{sinEnviar} sin enviar</em>}
         </div>
 
         {sinConexion && <div className="alert alert-error">Sin conexión. Los escaneos quedan guardados en este teléfono.</div>}
@@ -357,6 +451,11 @@ export default function ConteoEntregaPage() {
                 Reabrir entrega
               </button>
             )}
+            {user.role === 'admin' && (
+              <button type="button" className="btn btn-secondary conteo-grande conteo-borrar" onClick={borrarEntrega} disabled={guardando}>
+                Borrar entrega completa
+              </button>
+            )}
           </>
         )}
 
@@ -367,7 +466,14 @@ export default function ConteoEntregaPage() {
                 <div className="conteo-alerta" role="alert">
                   <p className="conteo-veredicto">Duplicado</p>
                   <p className="conteo-codigo">{duplicado.codigo}</p>
-                  <p>{textoDuplicado(duplicado.info)}</p>
+                  <p>{duplicado.info ? textoDuplicado(duplicado.info) : 'Este código ya salió en otra entrega.'}</p>
+                </div>
+              )}
+              {misma && (
+                <div className="conteo-alerta conteo-alerta--aviso" role="alert">
+                  <p className="conteo-veredicto">¿Misma etiqueta?</p>
+                  <p className="conteo-codigo">{misma.lectura.codigo}</p>
+                  <p>Se veía junto a {misma.principal}, que ya está contado.</p>
                 </div>
               )}
             </CamaraEscaner>
@@ -377,7 +483,7 @@ export default function ConteoEntregaPage() {
                 <button type="button" className="btn btn-primary" onClick={() => descartar(duplicado.uuid)}>
                   {duplicado.uuid ? 'No agregar' : 'Continuar'}
                 </button>
-                {duplicado.uuid && !duplicado.info.misma_entrega && (
+                {duplicado.uuid && !duplicado.info?.misma_entrega && (
                   <button
                     type="button"
                     className="btn btn-secondary"
@@ -389,23 +495,30 @@ export default function ConteoEntregaPage() {
               </div>
             )}
 
+            {misma && (
+              <div className="conteo-fila">
+                <button type="button" className="btn btn-primary" onClick={() => setMisma(null)}>No contar</button>
+                <button type="button" className="btn btn-secondary" onClick={esOtroPaquete}>Es otro paquete</button>
+              </div>
+            )}
+
             {retomar && (
               <div className="conteo-retomar">
                 <p>Nueva foto para <strong>{retomar.codigo}</strong>: deja la etiqueta completa a la vista.</p>
                 <div className="conteo-fila">
                   <button type="button" className="btn btn-secondary" onClick={() => setRetomar(null)}>Cancelar</button>
-                  <button type="button" className="btn btn-primary" onClick={tomarFoto} disabled={guardando}>Tomar foto</button>
+                  <button type="button" className="btn btn-primary" onClick={tomarFoto}>Tomar foto</button>
                 </div>
               </div>
             )}
 
-            {ultimo && !retomar && !duplicado && (
+            {ultimo && !retomar && !duplicado && !misma && (
               <div className="conteo-ultimo" aria-live="polite">
                 <div>
                   <strong>{ultimo.codigo}</strong>
                   <span>
                     {ultimo.estado === 'ok' && 'Guardado'}
-                    {ultimo.estado === 'enviando' && 'Guardando…'}
+                    {ultimo.estado === 'enviando' && 'Contado, subiendo la foto…'}
                     {ultimo.estado === 'pendiente' && 'Guardado en el teléfono, se envía al volver la señal'}
                   </span>
                 </div>
@@ -443,17 +556,17 @@ export default function ConteoEntregaPage() {
             <button
               type="button"
               className="btn btn-primary conteo-grande"
-              onClick={() => { setError(''); setUltimo(null); setRetomar(null); setDuplicado(null); setPaso('firmar'); }}
-              disabled={total === 0 || colaEntrega.length > 0}
+              onClick={() => { setError(''); setUltimo(null); setRetomar(null); setDuplicado(null); setMisma(null); setPaso('firmar'); }}
+              disabled={total === 0 || enTelefono.length > 0}
             >
-              Finalizar entrega
+              {pendientes.length > 0 && sinEnviar === 0 && porRevisar.length === 0 ? `Subiendo ${pendientes.length}…` : 'Finalizar entrega'}
             </button>
-            {colaEntrega.length > 0 && (
+            {(sinEnviar > 0 || porRevisar.length > 0) && (
               <p className="conteo-ayuda">
                 Para finalizar, todos los escaneos deben estar enviados{porRevisar.length > 0 ? ' y los de "Por revisar" resueltos' : ''}.
               </p>
             )}
-            {paquetes.length === 0 && colaEntrega.length === 0 && (
+            {user.role !== 'admin' && paquetes.length === 0 && enTelefono.length === 0 && (
               <button type="button" className="btn btn-secondary conteo-grande" onClick={anular} disabled={guardando}>
                 Anular entrega vacía
               </button>
@@ -490,7 +603,11 @@ export default function ConteoEntregaPage() {
                   <FotoLocal blob={i.miniatura} alt={i.codigo} onVer={() => setFoto(i.foto)} />
                   <div>
                     <strong>{i.codigo}</strong>
-                    <span>{i.estado === 'duplicado' ? textoDuplicado(i.info) : i.error}</span>
+                    <span>
+                      {i.estado === 'duplicado' && textoDuplicado(i.info)}
+                      {i.estado === 'rechazado' && i.error}
+                      {i.estado === 'pendiente' && 'Ya salió en otra entrega: falta que el servidor confirme cuál.'}
+                    </span>
                     <div className="conteo-fila">
                       <button type="button" className="btn btn-secondary" onClick={() => descartar(i.uuid)}>Descartar</button>
                       {i.estado === 'duplicado' && !i.info.misma_entrega && (
@@ -515,7 +632,7 @@ export default function ConteoEntregaPage() {
                   <FotoLocal blob={i.miniatura} alt={i.codigo} onVer={() => setFoto(i.foto)} />
                   <div>
                     <strong>{i.codigo}</strong>
-                    <span>{formatHora(i.escaneadoAt)} · sin enviar</span>
+                    <span>{formatHora(i.escaneadoAt)} · {atrasado(i) ? 'sin enviar' : 'subiendo…'}</span>
                   </div>
                 </li>
               ))}
@@ -527,14 +644,14 @@ export default function ConteoEntregaPage() {
                     <span>{formatHora(p.escaneado_at)} · {p.escaneado_por}{p.formato === 'manual' ? ' · a mano' : ''}</span>
                     {p.salida > 1 && <span>Sale de nuevo: {p.motivo_reenvio}</span>}
                     {p.eliminado_at && (
-                      <span>Eliminado por {p.eliminado_por} a las {formatHora(p.eliminado_at)}: {p.motivo_eliminacion}</span>
+                      <span>Eliminado por {p.eliminado_por} a las {formatHora(p.eliminado_at)}{p.motivo_eliminacion ? `: ${p.motivo_eliminacion}` : ''}</span>
                     )}
                     {editable && !p.eliminado_at && (
                       <div className="conteo-fila">
                         <button type="button" className="btn btn-secondary" onClick={() => abrirRetomar({ codigo: p.codigo, paqueteId: p.id })}>
                           Repetir foto
                         </button>
-                        <button type="button" className="btn btn-secondary" onClick={() => { setError(''); setDialogo({ tipo: 'eliminar', paquete: p }); }}>
+                        <button type="button" className="btn btn-secondary" onClick={() => eliminar(p)} disabled={guardando}>
                           Eliminar
                         </button>
                       </div>
@@ -545,25 +662,19 @@ export default function ConteoEntregaPage() {
             </ul>
           </section>
         )}
+
+        {!finalizada && paso === 'escanear' && user.role === 'admin' && (
+          <button type="button" className="btn btn-secondary conteo-grande conteo-borrar" onClick={borrarEntrega} disabled={guardando}>
+            Borrar entrega completa
+          </button>
+        )}
       </div>
 
-      {dialogo?.tipo === 'eliminar' && (
-        <TextoDialog
-          titulo={`Eliminar ${dialogo.paquete.codigo}`}
-          ayuda="Queda en la lista como eliminado y no suma al total."
-          confirmar="Eliminar paquete"
-          ocupado={guardando}
-          error={error}
-          onConfirm={eliminar}
-          onCancel={() => { setError(''); setDialogo(null); }}
-        />
-      )}
       {dialogo?.tipo === 'reenvio' && (
         <TextoDialog
           titulo="El paquete sale de nuevo"
           ayuda="Escribe por qué volvió a salir (por ejemplo: no estaba el cliente)."
           confirmar="Registrar salida"
-          ocupado={guardando}
           onConfirm={reenviar}
           onCancel={() => setDialogo(null)}
         />

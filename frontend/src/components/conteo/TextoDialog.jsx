@@ -1,4 +1,4 @@
-// Ventana que pide un texto obligatorio (motivo de eliminación o de reenvío).
+// Ventana que pide un texto obligatorio (motivo de reenvío).
 import { useState } from 'react';
 
 export default function TextoDialog({ titulo, ayuda, confirmar, ocupado, error, onConfirm, onCancel }) {

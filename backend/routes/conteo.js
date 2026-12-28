@@ -36,12 +36,6 @@ const entero = (valor) => {
   return n;
 };
 
-const motivoValido = (valor) => {
-  const motivo = String(valor || '').trim();
-  if (!motivo) throw httpError(400, 'Escribe el motivo');
-  return motivo.slice(0, MOTIVO_MAX);
-};
-
 function jpeg(base64, maximo, nombre) {
   if (typeof base64 !== 'string' || !base64) return null;
   const bytes = Buffer.from(base64, 'base64');
@@ -140,6 +134,18 @@ router.get('/entregas/abiertas', manejar(async (req, res) => {
   res.json({ entregas: rows });
 }));
 
+// Códigos registrados en otras entregas el último mes: con ellos el teléfono avisa un repetido
+// al instante, sin esperar la respuesta del servidor (que igual lo vuelve a comprobar).
+router.get('/codigos', manejar(async (req, res) => {
+  const excepto = entero(req.query.excepto);
+  const { rows } = await pool.query(
+    `SELECT DISTINCT codigo FROM conteo_paquetes
+     WHERE eliminado_at IS NULL AND entrega_id <> $1 AND escaneado_at > NOW() - INTERVAL '1 month'`,
+    [excepto]
+  );
+  res.json({ codigos: rows.map((r) => r.codigo) });
+}));
+
 router.get('/entregas', manejar(async (req, res) => {
   const { donde, valores } = filtrosEntregas(req.query);
   const { rows } = await pool.query(`${SELECT_ENTREGA} ${donde} ORDER BY e.iniciada_at DESC LIMIT 300`, valores);
@@ -201,6 +207,20 @@ router.post('/entregas/:id/anular', manejar(async (req, res) => {
     await client.query('DELETE FROM conteo_entregas WHERE id = $1', [id]);
   });
   await logAudit({ userId: req.user.id, action: 'anular_entrega_conteo', tableName: 'conteo_entregas', recordId: id });
+  res.json({ ok: true });
+}));
+
+// Borra la entrega completa: paquetes, fotos y firma. Queda el registro en la auditoría.
+router.delete('/entregas/:id', requireRole(['admin'], 'Solo un administrador puede borrar una entrega'), manejar(async (req, res) => {
+  const id = entero(req.params.id);
+  const borrada = await transaccion(async (client) => {
+    const { firma, ...entrega } = await entregaEditable(client, id, req.user, { abierta: false });
+    // Las fotos se van con sus paquetes (ON DELETE CASCADE).
+    const paquetes = await client.query('DELETE FROM conteo_paquetes WHERE entrega_id = $1 RETURNING codigo', [id]);
+    await client.query('DELETE FROM conteo_entregas WHERE id = $1', [id]);
+    return { ...entrega, codigos: paquetes.rows.map((p) => p.codigo) };
+  });
+  await logAudit({ userId: req.user.id, action: 'borrar_entrega_conteo', tableName: 'conteo_entregas', recordId: id, oldValues: borrada });
   res.json({ ok: true });
 }));
 
@@ -314,15 +334,14 @@ async function paqueteEditable(client, id, user) {
 
 router.post('/paquetes/:id/eliminar', manejar(async (req, res) => {
   const id = entero(req.params.id);
-  const motivo = motivoValido(req.body.motivo);
   await transaccion(async (client) => {
     await paqueteEditable(client, id, req.user);
     await client.query(
-      'UPDATE conteo_paquetes SET eliminado_at = NOW(), eliminado_por = $1, motivo_eliminacion = $2 WHERE id = $3',
-      [req.user.id, motivo, id]
+      'UPDATE conteo_paquetes SET eliminado_at = NOW(), eliminado_por = $1 WHERE id = $2',
+      [req.user.id, id]
     );
   });
-  await logAudit({ userId: req.user.id, action: 'eliminar_paquete_conteo', tableName: 'conteo_paquetes', recordId: id, newValues: { motivo } });
+  await logAudit({ userId: req.user.id, action: 'eliminar_paquete_conteo', tableName: 'conteo_paquetes', recordId: id });
   res.json({ ok: true });
 }));
 

@@ -1,13 +1,13 @@
 // Escaneos guardados en el teléfono, con reintento automático al volver la señal.
 import { useCallback, useEffect, useRef, useState } from 'react';
-import { enviarPendientes, leerCola } from '../utils/colaConteo';
+import { alResolver, enviarPendientes, leerCola } from '../utils/colaConteo';
 
 const CADA_MS = 8000;
 
-export default function useColaConteo(usuarioId, alEnviar) {
+export default function useColaConteo(usuarioId, alResponder) {
   const [cola, setCola] = useState([]);
-  const alEnviarRef = useRef(alEnviar);
-  alEnviarRef.current = alEnviar;
+  const alResponderRef = useRef(alResponder);
+  alResponderRef.current = alResponder;
 
   const recargar = useCallback(async () => {
     try {
@@ -17,12 +17,17 @@ export default function useColaConteo(usuarioId, alEnviar) {
     }
   }, [usuarioId]);
 
+  // Primero se avisa (el paquete pasa a la lista) y después se relee la cola: el total no parpadea.
+  useEffect(() => alResolver((resultado) => {
+    alResponderRef.current?.(resultado);
+    recargar();
+  }), [recargar]);
+
   useEffect(() => {
     const sincronizar = async () => {
       try {
-        const cambios = await enviarPendientes(usuarioId);
+        await enviarPendientes(usuarioId);
         await recargar();
-        if (cambios.length > 0) alEnviarRef.current?.(cambios);
       } catch {
         // Se reintenta en la siguiente vuelta.
       }

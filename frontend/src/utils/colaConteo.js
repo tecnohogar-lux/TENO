@@ -35,7 +35,7 @@ async function operar(modo, accion) {
 }
 
 export const guardarEnCola = (item) => operar('readwrite', (a) => a.put(item));
-export const quitarDeCola = (uuid) => operar('readwrite', (a) => a.delete(uuid));
+const quitarDeCola = (uuid) => operar('readwrite', (a) => a.delete(uuid));
 const buscarEnCola = (uuid) => operar('readonly', (a) => a.get(uuid));
 
 export async function leerCola(usuarioId) {
@@ -45,11 +45,18 @@ export async function leerCola(usuarioId) {
     .sort((a, b) => a.escaneadoAt.localeCompare(b.escaneadoAt));
 }
 
-async function enviar(uuid) {
-  const item = await buscarEnCola(uuid);
-  if (!item) return { estado: 'ok' };
-  if (item.estado !== 'pendiente') return { estado: item.estado, info: item.info, error: item.error };
+// Quien muestre la cola se entera de cada respuesta del servidor, la haya pedido quien la haya pedido.
+const oyentes = new Set();
+export function alResolver(fn) {
+  oyentes.add(fn);
+  return () => oyentes.delete(fn);
+}
 
+// uuid del escaneo -> id del paquete ya registrado, para poder cambiarle la foto.
+const enviados = new Map();
+export const paqueteDe = (uuid) => enviados.get(uuid);
+
+async function intentar(item) {
   try {
     const { data } = await apiClient.post(
       `/api/conteo/entregas/${item.entregaId}/paquetes`,
@@ -65,7 +72,8 @@ async function enviar(uuid) {
       },
       { timeout: 20000 }
     );
-    await quitarDeCola(uuid);
+    enviados.set(item.uuid, data.paquete.id);
+    await quitarDeCola(item.uuid);
     return { estado: 'ok', paquete: data.paquete };
   } catch (err) {
     const estadoHttp = err.response?.status;
@@ -85,25 +93,41 @@ async function enviar(uuid) {
   }
 }
 
-// Los envíos van de a uno: así se conserva el orden y nada se manda dos veces a la vez.
+// Los envíos y los cambios a la cola van de a uno: así se conserva el orden, nada se manda dos
+// veces a la vez y un cambio no se cruza con un envío en curso.
 let cadena = Promise.resolve();
 
-export function enviarEscaneo(uuid) {
-  const turno = cadena.then(() => enviar(uuid));
+function enTurno(tarea) {
+  const turno = cadena.then(tarea);
   cadena = turno.catch(() => {});
   return turno;
 }
 
-// Reintenta todo lo pendiente. Devuelve los resultados que cambiaron de estado.
+export const enviarEscaneo = (uuid) => enTurno(async () => {
+  const item = await buscarEnCola(uuid);
+  if (!item || item.estado !== 'pendiente') return null;
+  const resultado = await intentar(item);
+  oyentes.forEach((fn) => fn({ ...resultado, item }));
+  return resultado;
+});
+
+// Devuelve false si el escaneo ya no está en el teléfono (ya se registró en el servidor).
+export const cambiarEnCola = (uuid, cambios) => enTurno(async () => {
+  const item = await buscarEnCola(uuid);
+  if (!item) return false;
+  await guardarEnCola({ ...item, ...cambios });
+  return true;
+});
+
+export const descartarEscaneo = (uuid) => enTurno(() => quitarDeCola(uuid));
+
+// Reintenta todo lo pendiente.
 export async function enviarPendientes(usuarioId) {
   const pendientes = (await leerCola(usuarioId)).filter((i) => i.estado === 'pendiente');
-  const cambios = [];
   for (const item of pendientes) {
     const resultado = await enviarEscaneo(item.uuid);
-    if (resultado.estado === 'pendiente') break; // sigue sin conexión
-    cambios.push({ ...resultado, item });
+    if (resultado?.estado === 'pendiente') break; // sigue sin conexión
   }
-  return cambios;
 }
 
 export function nuevoUuid() {

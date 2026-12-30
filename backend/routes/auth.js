@@ -6,6 +6,7 @@ const bcryptjs = require('bcryptjs');
 const rateLimit = require('express-rate-limit');
 const pool = require('../config/database');
 const { nextSessionExpiry } = require('../utils/sessionExpiry');
+const { huellaClave } = require('../middleware/auth');
 
 // Frena la fuerza bruta de contraseñas: 10 intentos FALLIDOS cada 15 min por IP (los logins correctos no cuentan).
 const loginLimiter = rateLimit({
@@ -48,9 +49,13 @@ router.post('/login', loginLimiter, async (req, res) => {
     }
 
     // Crear token JWT. La sesión vence a una hora fija del día (3:00 AM de Chile), no a las 24 h del login.
-    const expiresAt = nextSessionExpiry();
+    // La del rol de escaneo no vence.
+    const expiresAt = user.role === 'escaneo' ? null : nextSessionExpiry();
+    const duracion = expiresAt
+      ? { exp: Math.floor(expiresAt.getTime() / 1000) }
+      : { sinVencimiento: true, clave: huellaClave(user.password) };
     const token = jwt.sign(
-      { id: user.id, email: user.email, role: user.role, name: user.name, exp: Math.floor(expiresAt.getTime() / 1000) },
+      { id: user.id, email: user.email, role: user.role, name: user.name, ...duracion },
       process.env.JWT_SECRET
     );
 
@@ -58,7 +63,7 @@ router.post('/login', loginLimiter, async (req, res) => {
     res.json({
       message: 'Login exitoso',
       token,
-      expires_at: expiresAt.toISOString(),
+      expires_at: expiresAt ? expiresAt.toISOString() : null,
       user: {
         id: user.id,
         name: user.name,

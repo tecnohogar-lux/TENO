@@ -2,7 +2,7 @@
 import CompartirFotos from './CompartirFotos';
 
 export default function EntregaLista({
-  entrega, paquetes, puedeReabrir, ocupado, onReabrir, onInicio, onDetalle,
+  entrega, paquetes, puedeReabrir, ocupado, onReabrir, onInicio, onDetalle, onEliminar,
 }) {
   const total = paquetes.filter((p) => !p.eliminado_at).length;
 
@@ -28,6 +28,11 @@ export default function EntregaLista({
       <button type="button" className="conteo-enlace" onClick={onDetalle}>
         Ver detalle, PDF y lista de códigos
       </button>
+      {onEliminar && (
+        <button type="button" className="btn btn-secondary conteo-grande conteo-borrar" onClick={onEliminar} disabled={ocupado}>
+          Eliminar entrega completa
+        </button>
+      )}
     </div>
   );
 }

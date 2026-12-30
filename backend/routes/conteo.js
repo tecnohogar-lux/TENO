@@ -58,12 +58,17 @@ async function transaccion(fn) {
   }
 }
 
-// La entrega, bloqueada hasta el fin de la transacción. Solo quien la hace (o un admin) la modifica.
+// El administrador y el rol de escaneo manejan todo el conteo: cualquier entrega, reabrir y eliminar
+// finalizadas. El operador, solo las entregas que hace, mientras están abiertas.
+const CONTROL_TOTAL = ['admin', 'escaneo'];
+const controlTotal = (user) => CONTROL_TOTAL.includes(user.role);
+
+// La entrega, bloqueada hasta el fin de la transacción. Solo la modifica quien la hace o quien tiene control total.
 async function entregaEditable(client, id, user, { abierta = true } = {}) {
   const { rows } = await client.query('SELECT * FROM conteo_entregas WHERE id = $1 FOR UPDATE', [id]);
   const entrega = rows[0];
   if (!entrega) throw httpError(404, 'La entrega no existe');
-  if (entrega.usuario_id !== user.id && user.role !== 'admin') {
+  if (entrega.usuario_id !== user.id && !controlTotal(user)) {
     throw httpError(403, 'Esta entrega la está haciendo otra persona');
   }
   if (abierta && entrega.finalizada_at) throw httpError(400, 'La entrega ya está finalizada');
@@ -105,27 +110,71 @@ function filtrosEntregas(query) {
 }
 
 // ---------- Choferes ----------
+// Primero los que más han retirado el último mes.
 router.get('/choferes', manejar(async (req, res) => {
-  const { rows } = await pool.query('SELECT id, nombre, rut FROM conteo_choferes ORDER BY nombre');
+  const { rows } = await pool.query(
+    `SELECT c.id, c.nombre, c.rut FROM conteo_choferes c
+     LEFT JOIN conteo_entregas e ON e.chofer_id = c.id AND e.iniciada_at > NOW() - INTERVAL '1 month'
+     GROUP BY c.id ORDER BY COUNT(e.id) DESC, c.nombre`
+  );
   res.json({ choferes: rows });
 }));
 
-router.post('/choferes', manejar(async (req, res) => {
-  const nombre = String(req.body.nombre || '').trim().replace(/\s+/g, ' ').slice(0, 120);
+function datosChofer(body) {
+  const nombre = String(body.nombre || '').trim().replace(/\s+/g, ' ').slice(0, 120);
   if (!nombre) throw httpError(400, 'Escribe el nombre del chofer');
-  const rut = normalizarRut(req.body.rut);
+  const rut = normalizarRut(body.rut);
   if (!rut) throw httpError(400, 'El RUT no es válido: revisa el número y el dígito verificador');
+  return { nombre, rut };
+}
 
+async function errorRutRepetido(rut) {
+  const existente = await pool.query('SELECT nombre FROM conteo_choferes WHERE rut = $1', [rut]);
+  return httpError(400, `Ese RUT ya está guardado como ${existente.rows[0]?.nombre}: elígelo de la lista`);
+}
+
+router.post('/choferes', manejar(async (req, res) => {
+  const { nombre, rut } = datosChofer(req.body);
   const { rows } = await pool.query(
     `INSERT INTO conteo_choferes (nombre, rut, creado_por) VALUES ($1, $2, $3)
      ON CONFLICT (rut) DO NOTHING RETURNING id, nombre, rut`,
     [nombre, rut, req.user.id]
   );
-  if (!rows[0]) {
-    const existente = await pool.query('SELECT nombre FROM conteo_choferes WHERE rut = $1', [rut]);
-    throw httpError(400, `Ese RUT ya está guardado como ${existente.rows[0].nombre}: elígelo de la lista`);
-  }
+  if (!rows[0]) throw await errorRutRepetido(rut);
   res.status(201).json({ chofer: rows[0] });
+}));
+
+// El cambio se ve también en las entregas anteriores de ese chofer.
+router.put('/choferes/:id', manejar(async (req, res) => {
+  const id = entero(req.params.id);
+  const { nombre, rut } = datosChofer(req.body);
+  const antes = await pool.query('SELECT id, nombre, rut FROM conteo_choferes WHERE id = $1', [id]);
+  if (!antes.rows[0]) throw httpError(404, 'El chofer no existe');
+  let chofer;
+  try {
+    ({ rows: [chofer] } = await pool.query(
+      'UPDATE conteo_choferes SET nombre = $1, rut = $2 WHERE id = $3 RETURNING id, nombre, rut', [nombre, rut, id]
+    ));
+  } catch (err) {
+    if (err.code === '23505') throw await errorRutRepetido(rut);
+    throw err;
+  }
+  await logAudit({ userId: req.user.id, action: 'editar_chofer_conteo', tableName: 'conteo_choferes', recordId: id, oldValues: antes.rows[0], newValues: chofer });
+  res.json({ chofer });
+}));
+
+// Solo se elimina un chofer sin entregas: el historial necesita saber quién retiró.
+router.delete('/choferes/:id', manejar(async (req, res) => {
+  const id = entero(req.params.id);
+  const usado = await pool.query('SELECT COUNT(*)::int AS n FROM conteo_entregas WHERE chofer_id = $1', [id]);
+  const { n } = usado.rows[0];
+  if (n > 0) {
+    throw httpError(400, `Tiene ${n} ${n === 1 ? 'entrega' : 'entregas'} en el historial: no se puede eliminar. Puedes editarlo.`);
+  }
+  const { rows } = await pool.query('DELETE FROM conteo_choferes WHERE id = $1 RETURNING id, nombre, rut', [id]);
+  if (!rows[0]) throw httpError(404, 'El chofer no existe');
+  await logAudit({ userId: req.user.id, action: 'borrar_chofer_conteo', tableName: 'conteo_choferes', recordId: id, oldValues: rows[0] });
+  res.json({ ok: true });
 }));
 
 // ---------- Entregas ----------
@@ -210,11 +259,15 @@ router.post('/entregas/:id/anular', manejar(async (req, res) => {
   res.json({ ok: true });
 }));
 
-// Borra la entrega completa: paquetes, fotos y firma. Queda el registro en la auditoría.
-router.delete('/entregas/:id', requireRole(['admin'], 'Solo un administrador puede borrar una entrega'), manejar(async (req, res) => {
+// Elimina la entrega completa: paquetes, fotos y firma. Queda el registro en la auditoría.
+// Quien la hace puede eliminarla mientras está abierta (para empezar de cero); finalizada, solo con control total.
+router.delete('/entregas/:id', manejar(async (req, res) => {
   const id = entero(req.params.id);
   const borrada = await transaccion(async (client) => {
     const { firma, ...entrega } = await entregaEditable(client, id, req.user, { abierta: false });
+    if (entrega.finalizada_at && !controlTotal(req.user)) {
+      throw httpError(403, 'No tienes permiso para eliminar una entrega finalizada');
+    }
     // Las fotos se van con sus paquetes (ON DELETE CASCADE).
     const paquetes = await client.query('DELETE FROM conteo_paquetes WHERE entrega_id = $1 RETURNING codigo', [id]);
     await client.query('DELETE FROM conteo_entregas WHERE id = $1', [id]);
@@ -245,7 +298,7 @@ router.post('/entregas/:id/finalizar', manejar(async (req, res) => {
   res.json({ ok: true });
 }));
 
-router.post('/entregas/:id/reabrir', requireRole(['admin'], 'Solo un administrador puede reabrir una entrega'), manejar(async (req, res) => {
+router.post('/entregas/:id/reabrir', requireRole(CONTROL_TOTAL, 'No tienes permiso para reabrir una entrega'), manejar(async (req, res) => {
   const id = entero(req.params.id);
   // La firma se quita: cubría la lista anterior y el chofer debe firmar de nuevo.
   const { rowCount } = await pool.query(

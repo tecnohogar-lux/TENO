@@ -3,6 +3,10 @@
 import apiClient from '../api/client';
 import { blobABase64 } from './lecturaEtiquetas';
 
+// Copias que el teléfono guarda de cada entrega.
+export const claveCache = (id) => `teno_conteo_entrega_${id}`;
+export const claveHermanos = (id) => `teno_conteo_hermanos_${id}`;
+
 const BASE = 'teno_conteo';
 const ALMACEN = 'escaneos';
 
@@ -120,6 +124,14 @@ export const cambiarEnCola = (uuid, cambios) => enTurno(async () => {
 });
 
 export const descartarEscaneo = (uuid) => enTurno(() => quitarDeCola(uuid));
+
+// Limpia lo que quede en el teléfono de una entrega que se acaba de eliminar.
+export async function olvidarEntrega(entregaId) {
+  const todos = await operar('readonly', (a) => a.getAll());
+  await Promise.all(todos.filter((i) => i.entregaId === entregaId).map((i) => descartarEscaneo(i.uuid)));
+  localStorage.removeItem(claveCache(entregaId));
+  localStorage.removeItem(claveHermanos(entregaId));
+}
 
 // Reintenta todo lo pendiente.
 export async function enviarPendientes(usuarioId) {

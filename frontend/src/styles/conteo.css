@@ -105,6 +105,17 @@
   display: block;
 }
 
+/* Pantalla acostada: la imagen se gira para seguir en vertical. */
+.conteo-visor video.conteo-video--girado {
+  position: absolute;
+  top: 50%;
+  left: 50%;
+  width: calc(100% / var(--proporcion));
+  max-width: none;
+  height: calc(100% * var(--proporcion));
+  transform: translate(-50%, -50%) rotate(var(--giro));
+}
+
 .conteo-recuadro {
   position: absolute;
   border: 3px solid #fff;
@@ -187,16 +198,14 @@
 
 .conteo-ultimo {
   display: flex;
-  align-items: center;
-  justify-content: space-between;
-  gap: 10px;
+  flex-direction: column;
   margin-top: 10px;
   padding: 8px 12px;
   border: 2px solid var(--color-success);
   border-radius: var(--radius-md);
 }
 
-.conteo-ultimo div {
+.conteo-ultimo > div:first-child {
   display: flex;
   flex-direction: column;
   min-width: 0;
@@ -211,7 +220,6 @@
 }
 
 .conteo-ultimo .btn {
-  flex-shrink: 0;
   min-height: 44px;
 }
 
@@ -424,6 +432,89 @@
   color: var(--color-danger);
   border-color: var(--color-danger);
   margin-top: 24px;
+}
+
+/* Con la cámara encendida, en el teléfono el escaneo ocupa toda la pantalla (bajo el menú y los avisos). */
+@media (max-width: 768px), (pointer: coarse) {
+  .conteo--escaneando {
+    position: fixed;
+    inset: 0;
+    z-index: 45;
+    max-width: none;
+    padding: 0 max(12px, calc((100vw - 520px) / 2)) calc(96px + env(safe-area-inset-bottom));
+    overflow-y: auto;
+    overscroll-behavior: contain;
+    background: var(--color-bg);
+  }
+
+  .conteo--escaneando .conteo-barra {
+    top: 0;
+  }
+
+  .conteo--escaneando .conteo-visor {
+    width: min(100%, calc(60vh * var(--proporcion)));
+    width: min(100%, calc(60dvh * var(--proporcion)));
+  }
+
+  .conteo--escaneando .conteo-pie:not(.conteo-pie--suelto) {
+    position: fixed;
+    right: 0;
+    bottom: 0;
+    left: 0;
+    padding: 0 max(12px, calc((100vw - 520px) / 2)) calc(10px + env(safe-area-inset-bottom));
+    background: var(--color-bg);
+    border-top: 1px solid var(--color-border);
+  }
+}
+
+/* Inicio: empezar entrega es la acción principal */
+.btn.conteo-grande.conteo-empezar {
+  min-height: 112px;
+  font-size: 24px;
+  font-weight: 800;
+}
+
+button.conteo-tarjeta {
+  width: 100%;
+  min-height: 64px;
+  font: inherit;
+  text-align: left;
+  cursor: pointer;
+}
+
+/* Historial: la tarjeta de la entrega y, aparte, su botón de eliminar */
+.conteo-con-accion {
+  display: flex;
+  gap: 8px;
+  margin-bottom: 8px;
+}
+
+.conteo-con-accion .conteo-tarjeta {
+  flex: 1;
+  min-width: 0;
+  margin-bottom: 0;
+}
+
+.btn.conteo-continuar {
+  flex-direction: column;
+  gap: 4px;
+}
+
+.conteo-continuar small {
+  font-size: 15px;
+  font-weight: 400;
+}
+
+.btn.conteo-editar {
+  flex-shrink: 0;
+}
+
+.btn.conteo-eliminar {
+  flex-shrink: 0;
+  min-width: 44px;
+  padding: 0 10px;
+  color: var(--color-danger);
+  border-color: var(--color-danger);
 }
 
 /* Al finalizar una entrega */

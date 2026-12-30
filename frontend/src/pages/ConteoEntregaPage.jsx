@@ -13,20 +13,20 @@ import useAuth from '../hooks/useAuth';
 import useColaConteo from '../hooks/useColaConteo';
 import useConfirm from '../hooks/useConfirm';
 import {
-  cambiarEnCola, descartarEscaneo, enviarEscaneo, guardarEnCola, nuevoUuid, paqueteDe,
+  cambiarEnCola, claveCache, claveHermanos, descartarEscaneo, enviarEscaneo, guardarEnCola, nuevoUuid,
+  olvidarEntrega, paqueteDe,
 } from '../utils/colaConteo';
 import { avisarCorrecto, avisarDuplicado, prepararSonido } from '../utils/avisosEscaneo';
 import {
   barrasEnLaFoto, blobABase64, normalizarCodigo, prepararFotos,
 } from '../utils/lecturaEtiquetas';
 import { formatDate, formatHora } from '../utils/format';
+import { controlTotal } from '../utils/permisosConteo';
 
 const PAUSA_TRAS_LEER_MS = 500;
 const ATRASO_MS = 5000; // un envío que tarda más que esto se muestra como "sin enviar"
 
 const esperar = (ms) => new Promise((resolve) => { setTimeout(resolve, ms); });
-const claveCache = (id) => `teno_conteo_entrega_${id}`;
-const claveHermanos = (id) => `teno_conteo_hermanos_${id}`;
 
 function leerJson(clave) {
   try { return JSON.parse(localStorage.getItem(clave)); } catch { return null; }
@@ -44,6 +44,7 @@ export default function ConteoEntregaPage() {
   const navigate = useNavigate();
   const { confirm, dialog: dialogoConfirmar } = useConfirm();
   const camaraRef = useRef(null);
+  const contenedorRef = useRef(null);
   const guardadosRef = useRef(new Map()); // uuid -> promesa de haberlo guardado en el teléfono
   const descartadosRef = useRef(new Set());
   const reenviadosRef = useRef(new Set());
@@ -69,6 +70,8 @@ export default function ConteoEntregaPage() {
   const [guardando, setGuardando] = useState(false);
   const [destello, setDestello] = useState(null);
   const [foto, setFoto] = useState(null);
+  const [escaneando, setEscaneando] = useState(false); // cámara encendida: en el teléfono ocupa toda la pantalla
+  const [quitando, setQuitando] = useState(false);
 
   const cargar = useCallback(async () => {
     try {
@@ -94,6 +97,12 @@ export default function ConteoEntregaPage() {
   }, [entregaId]);
 
   useEffect(() => { cargar(); }, [cargar]);
+
+  // Al entrar o salir de la pantalla completa se parte desde arriba.
+  useEffect(() => {
+    window.scrollTo(0, 0);
+    contenedorRef.current?.scrollTo(0, 0);
+  }, [escaneando]);
 
   useEffect(() => {
     apiClient.get('/api/conteo/codigos', { params: { excepto: entregaId } })
@@ -170,8 +179,10 @@ export default function ConteoEntregaPage() {
   const sinEnviar = pendientes.filter(atrasado).length;
   const total = vivos.length + pendientes.length;
   const finalizada = Boolean(entrega?.finalizada_at);
-  const editable = Boolean(entrega) && !finalizada && (entrega.usuario_id === user.id || user.role === 'admin');
-  const leyendo = !ocupado && !duplicado && !misma && !retomar && !dialogo && manual === null && !foto;
+  const editable = Boolean(entrega) && !finalizada && (entrega.usuario_id === user.id || controlTotal(user));
+  // Abierta la puede eliminar quien la hace; finalizada, solo quien tiene control total.
+  const puedeEliminar = controlTotal(user) || (!finalizada && editable);
+  const leyendo = !ocupado && !duplicado && !misma && !retomar && !dialogo && manual === null && !foto && !quitando;
 
   // Un respiro tras cada lectura para alcanzar a ver el resultado.
   async function pausa() {
@@ -323,10 +334,14 @@ export default function ConteoEntregaPage() {
     if (!(await confirm('Queda en la lista como eliminado y no suma al total.', {
       title: `¿Eliminar ${paquete.codigo}?`, confirmLabel: 'Eliminar', danger: true,
     }))) return;
-    if (!(await pedir(() => apiClient.post(`/api/conteo/paquetes/${paquete.id}/eliminar`)))) return;
+    await eliminarEnServidor(paquete.id);
+  }
+
+  async function eliminarEnServidor(id) {
+    if (!(await pedir(() => apiClient.post(`/api/conteo/paquetes/${id}/eliminar`)))) return;
     setDatos((actual) => ({
       ...actual,
-      paquetes: actual.paquetes.map((p) => (p.id === paquete.id
+      paquetes: actual.paquetes.map((p) => (p.id === id
         ? { ...p, eliminado_at: new Date().toISOString(), eliminado_por: user.name }
         : p)),
     }));
@@ -334,21 +349,43 @@ export default function ConteoEntregaPage() {
     cargar();
   }
 
-  async function borrarEntrega() {
-    if (!(await confirm(`Se borran la entrega, sus paquetes (${vivos.length}), las fotos y la firma. No se puede recuperar.`, {
-      title: `¿Borrar la entrega #${entregaId}?`, confirmLabel: 'Borrar entrega', danger: true,
+  // Deshace la última lectura, siga en el teléfono o ya haya llegado al servidor.
+  async function quitarUltimo() {
+    const { uuid, codigo } = ultimo;
+    setQuitando(true); // que no lea otra etiqueta mientras se pregunta
+    const seguro = await confirm('No suma al total. Puedes volver a escanearlo.', {
+      title: `¿Quitar ${codigo}?`, confirmLabel: 'Quitar', danger: true,
+    });
+    if (seguro) {
+      const registrado = paquetes.find((p) => p.uuid === uuid)?.id;
+      setUltimo(null);
+      setError('');
+      descartadosRef.current.add(uuid);
+      setRecientes((lista) => lista.filter((r) => r.uuid !== uuid));
+      await guardadosRef.current.get(uuid);
+      await descartarEscaneo(uuid); // va en turno: espera a que termine un envío en curso
+      await recargarCola();
+      const id = paqueteDe(uuid) || registrado;
+      if (id) await eliminarEnServidor(id);
+    }
+    setQuitando(false);
+  }
+
+  async function eliminarEntrega() {
+    if (!(await confirm(`Se borran la entrega, sus paquetes (${total}), las fotos y la firma. No se puede recuperar.`, {
+      title: `¿Eliminar la entrega #${entregaId}?`, confirmLabel: 'Eliminar entrega', danger: true,
     }))) return;
     if (!(await pedir(() => apiClient.delete(`/api/conteo/entregas/${entregaId}`)))) return;
-    await Promise.all(colaEntrega.map((i) => descartarEscaneo(i.uuid)));
-    localStorage.removeItem(claveCache(entregaId));
-    localStorage.removeItem(claveHermanos(entregaId));
-    navigate(finalizada ? '/conteo/historial' : '/conteo');
+    enTelefono.forEach((i) => descartar(i.uuid)); // incluye las fotos que aún se estén comprimiendo
+    await olvidarEntrega(entregaId);
+    navigate(finalizada && !recienFinalizada ? '/conteo/historial' : '/conteo');
   }
 
   function abrirRetomar(objetivo) {
     setError('');
     setRetomar(objetivo);
     window.scrollTo({ top: 0, behavior: 'smooth' });
+    contenedorRef.current?.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
   async function cambiarFoto({ codigo, uuid, paqueteId }, canvas) {
@@ -404,13 +441,6 @@ export default function ConteoEntregaPage() {
     window.scrollTo(0, 0);
   }
 
-  async function anular() {
-    if (!(await confirm('La entrega no tiene paquetes y se quitará de la lista.', {
-      title: '¿Anular la entrega?', confirmLabel: 'Anular', danger: true,
-    }))) return;
-    if (await pedir(() => apiClient.post(`/api/conteo/entregas/${entregaId}/anular`))) navigate('/conteo');
-  }
-
   if (!entrega) {
     return (
       <Layout>
@@ -434,11 +464,12 @@ export default function ConteoEntregaPage() {
         <EntregaLista
           entrega={entrega}
           paquetes={paquetes}
-          puedeReabrir={user.role === 'admin'}
+          puedeReabrir={controlTotal(user)}
           ocupado={guardando}
           onReabrir={reabrir}
           onInicio={() => navigate('/conteo')}
           onDetalle={() => { setRecienFinalizada(false); window.scrollTo(0, 0); }}
+          onEliminar={puedeEliminar ? eliminarEntrega : null}
         />
         {dialogoConfirmar}
       </Layout>
@@ -447,7 +478,7 @@ export default function ConteoEntregaPage() {
 
   return (
     <Layout>
-      <div className="conteo">
+      <div ref={contenedorRef} className={`conteo${escaneando ? ' conteo--escaneando' : ''}`}>
         <Link to={finalizada ? '/conteo/historial' : '/conteo'} className="conteo-volver">
           ← {finalizada ? 'Historial' : 'Entregas'}
         </Link>
@@ -471,14 +502,14 @@ export default function ConteoEntregaPage() {
             {entrega.firma && (
               <img className="conteo-firma-vista" src={entrega.firma} alt={`Firma de ${entrega.chofer}`} />
             )}
-            {user.role === 'admin' && (
+            {controlTotal(user) && (
               <button type="button" className="btn btn-secondary conteo-grande" onClick={reabrir} disabled={guardando}>
                 Reabrir entrega
               </button>
             )}
-            {user.role === 'admin' && (
-              <button type="button" className="btn btn-secondary conteo-grande conteo-borrar" onClick={borrarEntrega} disabled={guardando}>
-                Borrar entrega completa
+            {puedeEliminar && (
+              <button type="button" className="btn btn-secondary conteo-grande conteo-borrar" onClick={eliminarEntrega} disabled={guardando}>
+                Eliminar entrega completa
               </button>
             )}
           </>
@@ -486,7 +517,7 @@ export default function ConteoEntregaPage() {
 
         {editable && paso === 'escanear' && (
           <>
-            <CamaraEscaner ref={camaraRef} leyendo={leyendo} onLectura={registrar}>
+            <CamaraEscaner ref={camaraRef} leyendo={leyendo} onLectura={registrar} onActiva={setEscaneando}>
               {duplicado && (
                 <div className="conteo-alerta" role="alert">
                   <p className="conteo-veredicto">Duplicado</p>
@@ -547,9 +578,14 @@ export default function ConteoEntregaPage() {
                     {ultimo.estado === 'pendiente' && 'Guardado en el teléfono, se envía al volver la señal'}
                   </span>
                 </div>
-                <button type="button" className="btn btn-secondary" onClick={() => abrirRetomar({ codigo: ultimo.codigo, uuid: ultimo.uuid })}>
-                  Repetir foto
-                </button>
+                <div className="conteo-fila">
+                  <button type="button" className="btn btn-secondary" onClick={() => abrirRetomar({ codigo: ultimo.codigo, uuid: ultimo.uuid })}>
+                    Repetir foto
+                  </button>
+                  <button type="button" className="btn btn-secondary" onClick={quitarUltimo} disabled={guardando}>
+                    Quitar
+                  </button>
+                </div>
               </div>
             )}
 
@@ -578,24 +614,25 @@ export default function ConteoEntregaPage() {
               </form>
             )}
 
-            <button
-              type="button"
-              className="btn btn-primary conteo-grande"
-              onClick={() => { setError(''); setUltimo(null); setRetomar(null); setDuplicado(null); setMisma(null); setPaso('firmar'); }}
-              disabled={total === 0 || enTelefono.length > 0}
-            >
-              {pendientes.length > 0 && sinEnviar === 0 && porRevisar.length === 0 ? `Subiendo ${pendientes.length}…` : 'Finalizar entrega'}
-            </button>
+            {/* Escaneando queda fijo abajo, salvo mientras se escribe un código (lo taparía). */}
+            <div className={`conteo-pie${manual === null ? '' : ' conteo-pie--suelto'}`}>
+              <button
+                type="button"
+                className="btn btn-primary conteo-grande"
+                onClick={() => { setError(''); setUltimo(null); setRetomar(null); setDuplicado(null); setMisma(null); setPaso('firmar'); }}
+                disabled={total === 0 || enTelefono.length > 0}
+              >
+                {pendientes.length > 0 && sinEnviar === 0 && porRevisar.length === 0 ? `Subiendo ${pendientes.length}…` : 'Finalizar entrega'}
+              </button>
+            </div>
             {(sinEnviar > 0 || porRevisar.length > 0) && (
               <p className="conteo-ayuda">
                 Para finalizar, todos los escaneos deben estar enviados{porRevisar.length > 0 ? ' y los de "Por revisar" resueltos' : ''}.
               </p>
             )}
-            {user.role !== 'admin' && paquetes.length === 0 && enTelefono.length === 0 && (
-              <button type="button" className="btn btn-secondary conteo-grande" onClick={anular} disabled={guardando}>
-                Anular entrega vacía
-              </button>
-            )}
+            <button type="button" className="btn btn-secondary conteo-grande conteo-borrar" onClick={eliminarEntrega} disabled={guardando}>
+              Eliminar entrega completa
+            </button>
           </>
         )}
 
@@ -686,12 +723,6 @@ export default function ConteoEntregaPage() {
               ))}
             </ul>
           </section>
-        )}
-
-        {!finalizada && paso === 'escanear' && user.role === 'admin' && (
-          <button type="button" className="btn btn-secondary conteo-grande conteo-borrar" onClick={borrarEntrega} disabled={guardando}>
-            Borrar entrega completa
-          </button>
         )}
       </div>
 

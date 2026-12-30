@@ -8,6 +8,7 @@ import {
   RECUADRO, copiarCanvas, elegirCodigo, leerRecuadro,
 } from '../../utils/lecturaEtiquetas';
 import { prepararSonido } from '../../utils/avisosEscaneo';
+import { fijarVertical, giroNecesario, soltarVertical } from '../../utils/orientacion';
 
 const ESPERA_QR_MS = 250; // tras ver una barra, margen para que aparezca un QR
 const PAUSA_MS = 80;
@@ -15,7 +16,9 @@ const OLVIDAR_MS = 1000;
 
 const porcentaje = (n) => `${n * 100}%`;
 
-const CamaraEscaner = forwardRef(function CamaraEscaner({ leyendo, onLectura, children }, ref) {
+const CamaraEscaner = forwardRef(function CamaraEscaner({
+  leyendo, onLectura, onActiva, children,
+}, ref) {
   const videoRef = useRef(null);
   const streamRef = useRef(null);
   const canvasRef = useRef(null);
@@ -28,6 +31,7 @@ const CamaraEscaner = forwardRef(function CamaraEscaner({ leyendo, onLectura, ch
   const [proporcion, setProporcion] = useState(0.5625);
   const [hayLinterna, setHayLinterna] = useState(false);
   const [linterna, setLinterna] = useState(false);
+  const [giro, setGiro] = useState(0); // grados que se gira la imagen con la pantalla acostada
 
   const apagar = useCallback(() => {
     streamRef.current?.getTracks().forEach((pista) => pista.stop());
@@ -35,22 +39,38 @@ const CamaraEscaner = forwardRef(function CamaraEscaner({ leyendo, onLectura, ch
     setLinterna(false);
     setHayLinterna(false);
     setEstado('apagada');
+    soltarVertical();
   }, []);
 
   useEffect(() => apagar, [apagar]);
 
-  // Copia del cuadro actual, o null si la cámara está apagada.
+  // La página se entera de cuándo la cámara está encendida (onActiva debe ser estable).
+  useEffect(() => {
+    if (estado !== 'encendida') return undefined;
+    onActiva?.(true);
+    return () => onActiva?.(false);
+  }, [estado, onActiva]);
+
+  // Copia del cuadro actual, siempre en vertical, o null si la cámara está apagada.
   function capturar() {
     const video = videoRef.current;
     if (!streamRef.current || !video?.videoWidth) return null;
     if (!canvasRef.current) canvasRef.current = document.createElement('canvas');
     const canvas = canvasRef.current;
-    if (canvas.width !== video.videoWidth || canvas.height !== video.videoHeight) {
-      canvas.width = video.videoWidth;
-      canvas.height = video.videoHeight;
-      setProporcion(video.videoWidth / video.videoHeight);
+    const grados = giroNecesario(video);
+    const ancho = grados ? video.videoHeight : video.videoWidth;
+    const alto = grados ? video.videoWidth : video.videoHeight;
+    if (canvas.width !== ancho || canvas.height !== alto) {
+      canvas.width = ancho;
+      canvas.height = alto;
+      setProporcion(ancho / alto);
     }
-    canvas.getContext('2d', { willReadFrequently: true }).drawImage(video, 0, 0);
+    const contexto = canvas.getContext('2d', { willReadFrequently: true });
+    contexto.save();
+    contexto.translate(ancho / 2, alto / 2);
+    contexto.rotate((grados * Math.PI) / 180);
+    contexto.drawImage(video, -video.videoWidth / 2, -video.videoHeight / 2);
+    contexto.restore();
     return canvas;
   }
   const capturarRef = useRef(capturar);
@@ -64,6 +84,7 @@ const CamaraEscaner = forwardRef(function CamaraEscaner({ leyendo, onLectura, ch
 
   async function encender() {
     prepararSonido();
+    fijarVertical();
     setError('');
     setEstado('abriendo');
     try {
@@ -108,6 +129,18 @@ const CamaraEscaner = forwardRef(function CamaraEscaner({ leyendo, onLectura, ch
     };
     document.addEventListener('visibilitychange', alVolver);
     return () => document.removeEventListener('visibilitychange', alVolver);
+  }, []);
+
+  // La vista previa se gira igual que la foto: lo que se ve es lo que se guarda.
+  useEffect(() => {
+    const video = videoRef.current;
+    const medir = () => setGiro(giroNecesario(video));
+    video.addEventListener('resize', medir); // la cámara cambió de parada a acostada o al revés
+    window.addEventListener('orientationchange', medir);
+    return () => {
+      video.removeEventListener('resize', medir);
+      window.removeEventListener('orientationchange', medir);
+    };
   }, []);
 
   useEffect(() => {
@@ -173,7 +206,13 @@ const CamaraEscaner = forwardRef(function CamaraEscaner({ leyendo, onLectura, ch
         className={`conteo-visor${estado === 'encendida' ? '' : ' conteo-visor--oculto'}`}
         style={{ '--proporcion': proporcion }}
       >
-        <video ref={videoRef} playsInline muted />
+        <video
+          ref={videoRef}
+          playsInline
+          muted
+          className={giro ? 'conteo-video--girado' : undefined}
+          style={giro ? { '--giro': `${giro}deg` } : undefined}
+        />
         <div
           className="conteo-recuadro"
           style={{

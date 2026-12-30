@@ -4,6 +4,10 @@ import { Link } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { FotoServidor, VisorFoto } from '../components/conteo/Fotos';
 import apiClient from '../api/client';
+import useAuth from '../hooks/useAuth';
+import useConfirm from '../hooks/useConfirm';
+import { olvidarEntrega } from '../utils/colaConteo';
+import { controlTotal } from '../utils/permisosConteo';
 import { descargarExcel } from '../utils/conteoExportar';
 import { formatDate } from '../utils/format';
 import { hoyChileYmd, sumarDiasYmd } from '../utils/fechas';
@@ -11,6 +15,8 @@ import { hoyChileYmd, sumarDiasYmd } from '../utils/fechas';
 const mensajeDe = (err) => err.response?.data?.error || 'No se pudo cargar. Revisa la conexión.';
 
 export default function ConteoHistorialPage() {
+  const { user } = useAuth();
+  const { confirm, dialog: dialogoConfirmar } = useConfirm();
   const [filtros, setFiltros] = useState(() => ({
     desde: sumarDiasYmd(hoyChileYmd(), -6), hasta: hoyChileYmd(), chofer_id: '', usuario_id: '',
   }));
@@ -64,6 +70,22 @@ export default function ConteoHistorialPage() {
     } finally {
       setExportando(false);
     }
+  }
+
+  async function eliminarEntrega(entrega) {
+    if (!(await confirm(`Se borran la entrega, sus paquetes (${entrega.total}), las fotos y la firma. No se puede recuperar.`, {
+      title: `¿Eliminar la entrega #${entrega.id}?`, confirmLabel: 'Eliminar entrega', danger: true,
+    }))) return;
+    setError('');
+    try {
+      await apiClient.delete(`/api/conteo/entregas/${entrega.id}`);
+    } catch (err) {
+      setError(err.response?.data?.error || 'No se pudo eliminar. Revisa la conexión.');
+      return;
+    }
+    await olvidarEntrega(entrega.id);
+    setEncontrados((lista) => lista && lista.filter((p) => p.entrega_id !== entrega.id));
+    await cargar();
   }
 
   const totalPaquetes = entregas?.reduce((suma, e) => suma + e.total, 0) ?? 0;
@@ -145,7 +167,7 @@ export default function ConteoHistorialPage() {
 
         <ul className="conteo-lista">
           {entregas?.map((e) => (
-            <li key={e.id}>
+            <li key={e.id} className="conteo-con-accion">
               <Link to={`/conteo/entrega/${e.id}`} className="conteo-tarjeta">
                 <strong>{e.total}</strong>
                 <div>
@@ -155,10 +177,16 @@ export default function ConteoHistorialPage() {
                   </span>
                 </div>
               </Link>
+              {(controlTotal(user) || (!e.finalizada_at && e.usuario_id === user.id)) && (
+                <button type="button" className="btn btn-secondary conteo-eliminar" onClick={() => eliminarEntrega(e)} aria-label={`Eliminar entrega #${e.id}`}>
+                  Eliminar
+                </button>
+              )}
             </li>
           ))}
         </ul>
       </div>
+      {dialogoConfirmar}
       {foto && <VisorFoto blob={foto} onCerrar={() => setFoto(null)} />}
     </Layout>
   );

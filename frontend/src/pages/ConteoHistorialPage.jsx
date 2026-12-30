@@ -1,8 +1,10 @@
 // Historial del conteo de etiquetas: entregas por fecha, chofer y persona, y búsqueda de un código.
 import { useCallback, useEffect, useState } from 'react';
-import { Link } from 'react-router-dom';
+import { Link, useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { FotoServidor, VisorFoto } from '../components/conteo/Fotos';
+import ConteoDia, { nombreDia } from '../components/conteo/ConteoDia';
+import TarjetaEntrega from '../components/conteo/TarjetaEntrega';
 import { ConteoTipos, Tipo } from '../components/conteo/Tipos';
 import apiClient from '../api/client';
 import useAuth from '../hooks/useAuth';
@@ -11,9 +13,23 @@ import { olvidarEntrega } from '../utils/colaConteo';
 import { controlTotal } from '../utils/permisosConteo';
 import { descargarExcel } from '../utils/conteoExportar';
 import { formatDate } from '../utils/format';
-import { hoyChileYmd, sumarDiasYmd } from '../utils/fechas';
+import { diaChileYmd, hoyChileYmd, sumarDiasYmd } from '../utils/fechas';
 
 const mensajeDe = (err) => err.response?.data?.error || 'No se pudo cargar. Revisa la conexión.';
+
+// Agrupa las entregas (ya vienen de la más nueva a la más antigua) por día de Chile.
+function agruparPorDia(entregas) {
+  const dias = [];
+  for (const e of entregas) {
+    const dia = diaChileYmd(e.iniciada_at);
+    if (dias.at(-1)?.dia !== dia) dias.push({ dia, entregas: [], total: 0, facebook: 0 });
+    const grupo = dias.at(-1);
+    grupo.entregas.push(e);
+    grupo.total += e.total;
+    grupo.facebook += e.facebook ?? 0;
+  }
+  return dias;
+}
 
 export default function ConteoHistorialPage() {
   const { user } = useAuth();
@@ -29,6 +45,8 @@ export default function ConteoHistorialPage() {
   const [error, setError] = useState('');
   const [exportando, setExportando] = useState(false);
   const [foto, setFoto] = useState(null);
+  const [borradas, setBorradas] = useState(0);
+  const diaElegido = useSearchParams()[0].get('dia');
 
   useEffect(() => {
     apiClient.get('/api/conteo/choferes').then(({ data }) => setChoferes(data.choferes)).catch(() => {});
@@ -85,12 +103,39 @@ export default function ConteoHistorialPage() {
       return;
     }
     await olvidarEntrega(entrega.id);
+    setBorradas((n) => n + 1);
     setEncontrados((lista) => lista && lista.filter((p) => p.entrega_id !== entrega.id));
     await cargar();
   }
 
+  const hoy = hoyChileYmd();
+  const tituloDia = (dia) => {
+    if (dia === hoy) return 'Hoy';
+    return dia === sumarDiasYmd(hoy, -1) ? 'Ayer' : nombreDia(dia);
+  };
+  // La función para eliminar, o nada si este usuario no puede eliminar esa entrega.
+  const eliminarSiPuede = (e) => (controlTotal(user) || (!e.finalizada_at && e.usuario_id === user.id) ? eliminarEntrega : null);
+
   const totalPaquetes = entregas?.reduce((suma, e) => suma + e.total, 0) ?? 0;
   const totalFacebook = entregas?.reduce((suma, e) => suma + (e.facebook ?? 0), 0) ?? 0;
+
+  if (diaElegido) {
+    return (
+      <Layout>
+        <div className="conteo">
+          {error && <div className="alert alert-error">{error}</div>}
+          <ConteoDia
+            dia={diaElegido}
+            choferId={filtros.chofer_id}
+            usuarioId={filtros.usuario_id}
+            version={borradas}
+            onEliminar={eliminarSiPuede}
+          />
+        </div>
+        {dialogoConfirmar}
+      </Layout>
+    );
+  }
 
   return (
     <Layout>
@@ -168,27 +213,22 @@ export default function ConteoHistorialPage() {
           {exportando ? 'Preparando Excel…' : 'Exportar a Excel'}
         </button>
 
-        <ul className="conteo-lista">
-          {entregas?.map((e) => (
-            <li key={e.id} className="conteo-con-accion">
-              <Link to={`/conteo/entrega/${e.id}`} className="conteo-tarjeta">
-                <strong>{e.total}</strong>
-                <div>
-                  <span>#{e.id} · Chofer {e.chofer}</span>
-                  <span className="conteo-barra-nota">
-                    {formatDate(e.iniciada_at)} · {e.usuario} · {e.finalizada_at ? 'finalizada' : 'abierta'}
-                  </span>
-                  <ConteoTipos facebook={e.facebook} total={e.total} />
-                </div>
-              </Link>
-              {(controlTotal(user) || (!e.finalizada_at && e.usuario_id === user.id)) && (
-                <button type="button" className="btn btn-secondary conteo-eliminar" onClick={() => eliminarEntrega(e)} aria-label={`Eliminar entrega #${e.id}`}>
-                  Eliminar
-                </button>
-              )}
-            </li>
-          ))}
-        </ul>
+        {entregas && agruparPorDia(entregas).map((d) => (
+          <section key={d.dia}>
+            <Link to={`/conteo/historial?dia=${d.dia}`} className="conteo-tarjeta conteo-dia">
+              <strong>{d.total}</strong>
+              <div>
+                <span>{tituloDia(d.dia)}</span>
+                <span className="conteo-barra-nota">
+                  {d.entregas.length} {d.entregas.length === 1 ? 'entrega' : 'entregas'} · ver fotos →
+                </span>
+                <ConteoTipos facebook={d.facebook} total={d.total} />
+              </div>
+            </Link>
+            {/* Las de hoy quedan además a la vista; las de días pasados, dentro de su día. */}
+            {d.dia === hoy && d.entregas.map((e) => <TarjetaEntrega key={e.id} entrega={e} onEliminar={eliminarSiPuede(e)} />)}
+          </section>
+        ))}
       </div>
       {dialogoConfirmar}
       {foto && <VisorFoto blob={foto} onCerrar={() => setFoto(null)} />}

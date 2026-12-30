@@ -633,6 +633,48 @@ button.conteo-tarjeta {
   text-align: left;
 }
 
+/* Historial por día */
+.conteo-tarjeta.conteo-dia {
+  margin-top: 16px;
+  border-color: var(--color-text-muted);
+}
+
+.conteo-dia-entrega {
+  margin-top: 20px;
+}
+
+.conteo h3.conteo-dia-tipo {
+  margin: 8px 0;
+  font-size: 14px;
+  font-weight: 700;
+}
+
+.conteo-galeria {
+  display: grid;
+  grid-template-columns: repeat(auto-fill, minmax(92px, 1fr));
+  gap: 8px;
+  margin: 0;
+  padding: 0;
+  list-style: none;
+}
+
+.conteo-galeria li {
+  min-width: 0;
+  text-align: center;
+}
+
+.conteo-galeria .conteo-mini {
+  width: 100%;
+  height: auto;
+  aspect-ratio: 3 / 4;
+}
+
+.conteo-galeria span:not(.conteo-mini) {
+  display: block;
+  font-size: 11px;
+  overflow-wrap: anywhere;
+}
+
 .conteo-enlace {
   min-height: 44px;
   margin-top: 12px;

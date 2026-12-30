@@ -42,9 +42,16 @@ export function formatDia(ymd) {
   return `${d}-${m}-${y}`;
 }
 
+const formatoYmdChile = new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit' });
+
+// Día de Chile ("YYYY-MM-DD") de un instante.
+export function diaChileYmd(valor) {
+  return formatoYmdChile.format(new Date(valor));
+}
+
 // Hoy en Chile, "YYYY-MM-DD".
 export function hoyChileYmd() {
-  return new Intl.DateTimeFormat('en-CA', { timeZone: 'America/Santiago', year: 'numeric', month: '2-digit', day: '2-digit' }).format(new Date());
+  return diaChileYmd(new Date());
 }
 
 export function sumarDiasYmd(ymd, n) {

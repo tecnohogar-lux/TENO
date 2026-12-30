@@ -200,11 +200,24 @@ router.get('/codigos', manejar(async (req, res) => {
 
 router.get('/entregas', manejar(async (req, res) => {
   const { donde, valores } = filtrosEntregas(req.query);
-  const { rows } = await pool.query(`${SELECT_ENTREGA} ${donde} ORDER BY e.iniciada_at DESC LIMIT 300`, valores);
+  const { rows } = await pool.query(`${SELECT_ENTREGA} ${donde} ORDER BY e.iniciada_at DESC LIMIT 2000`, valores);
   const usuarios = await pool.query(
     `SELECT id, name FROM users WHERE id IN (SELECT DISTINCT usuario_id FROM conteo_entregas) ORDER BY name`
   );
   res.json({ entregas: rows, usuarios: usuarios.rows });
+}));
+
+// Un día del historial: sus entregas y los paquetes de cada una, para ver las fotos.
+router.get('/dias/:fecha', manejar(async (req, res) => {
+  const { fecha } = req.params;
+  if (!FECHA.test(fecha)) throw httpError(404, 'No encontrado');
+  const { donde, valores } = filtrosEntregas({ ...req.query, desde: fecha, hasta: fecha });
+  const entregas = await pool.query(`${SELECT_ENTREGA} ${donde} ORDER BY e.iniciada_at`, valores);
+  const paquetes = await pool.query(
+    `${SELECT_PAQUETE} WHERE p.eliminado_at IS NULL AND p.entrega_id = ANY($1::int[]) ORDER BY p.escaneado_at, p.id`,
+    [entregas.rows.map((e) => e.id)]
+  );
+  res.json({ entregas: entregas.rows, paquetes: paquetes.rows });
 }));
 
 // Todos los paquetes de las entregas filtradas, para exportar a Excel.

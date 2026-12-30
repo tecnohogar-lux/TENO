@@ -1,52 +1,45 @@
-import { useEffect, useRef, useState } from 'react';
-import { Html5QrcodeScanner } from 'html5-qrcode';
+import { useRef, useState } from 'react';
 import Layout from '../components/Layout';
+import CamaraEscaner from '../components/conteo/CamaraEscaner';
+import apiClient from '../api/client';
 import useApi from '../hooks/useApi';
+import { avisarCorrecto, avisarDuplicado } from '../utils/avisosEscaneo';
+import { ventaDeEtiqueta } from '../utils/tiposConteo';
 
-const SCAN_COOLDOWN_MS = 2000;
+// Estados con los que un paquete ya no puede salir: pasarlo a "En camino" reabriría la venta.
+const NO_SALE = { en_camino: 'ya está en camino', entregado: 'ya fue entregado', cancelado: 'está cancelado' };
 
 export default function ScanPage() {
   const { put, loading: delivering, error: deliverError } = useApi();
   const [batch, setBatch] = useState([]);
-  const [scanFeedback, setScanFeedback] = useState('');
+  const [aviso, setAviso] = useState(null); // { ok, texto } del último escaneo
   const [successMsg, setSuccessMsg] = useState('');
-  const lastScan = useRef({ code: null, time: 0 });
   const batchRef = useRef(batch);
   batchRef.current = batch;
 
-  useEffect(() => {
-    const scanner = new Html5QrcodeScanner('qr-reader', { fps: 10, qrbox: 250 }, false);
+  function responder(ok, texto) {
+    if (ok) avisarCorrecto(); else avisarDuplicado();
+    setAviso({ ok, texto });
+  }
 
-    function handleScan(decodedText) {
-      const now = Date.now();
-      if (lastScan.current.code === decodedText && now - lastScan.current.time < SCAN_COOLDOWN_MS) {
-        return;
-      }
-      lastScan.current = { code: decodedText, time: now };
+  async function registrar({ codigo }) {
+    const id = ventaDeEtiqueta(codigo);
+    if (!id) return responder(false, `No es una etiqueta de TENO: ${codigo}`);
+    if (batchRef.current.some((item) => item.id === id)) return responder(false, `El paquete #${id} ya está en la lista`);
 
-      const match = decodedText.match(/TENO-(\d+)/);
-      if (!match) {
-        setScanFeedback(`Código QR no reconocido: ${decodedText}`);
-        return;
-      }
-
-      const saleId = Number(match[1]);
-      if (batchRef.current.some((item) => item.id === saleId)) {
-        setScanFeedback(`Paquete #${saleId} ya está en la lista`);
-        return;
-      }
-
-      setBatch((prev) => [...prev, { id: saleId, code: decodedText }]);
-      setScanFeedback(`Paquete #${saleId} agregado`);
-      setSuccessMsg('');
+    let venta;
+    try {
+      ({ data: venta } = await apiClient.get(`/api/sales/${id}`));
+    } catch (err) {
+      return responder(false, `#${id}: ${err.response?.data?.error || 'sin conexión, vuelve a escanearlo'}`);
     }
+    if (!['ENVIO', 'ENVIO_REGION'].includes(venta.tipo_venta)) return responder(false, `La venta #${id} no es un envío`);
+    if (NO_SALE[venta.delivery_status]) return responder(false, `El paquete #${id} ${NO_SALE[venta.delivery_status]}`);
 
-    scanner.render(handleScan, () => {});
-
-    return () => {
-      scanner.clear().catch(() => {});
-    };
-  }, []);
+    setBatch((prev) => [...prev, { id, cliente: venta.client_name, comuna: venta.comuna }]);
+    setSuccessMsg('');
+    return responder(true, `Paquete #${id} agregado`);
+  }
 
   function removeFromBatch(id) {
     setBatch((prev) => prev.filter((item) => item.id !== id));
@@ -61,7 +54,7 @@ export default function ScanPage() {
     if (result.success) {
       setSuccessMsg(`${result.data.sales.length} paquete(s) marcados como en camino`);
       setBatch([]);
-      setScanFeedback('');
+      setAviso(null);
     }
   }
 
@@ -74,9 +67,11 @@ export default function ScanPage() {
 
       <div className="form-grid-2" style={{ gap: 20 }}>
         <div className="card" style={{ padding: 20 }}>
-          <div id="qr-reader" />
-          {scanFeedback && (
-            <div style={{ marginTop: 12, fontSize: 13, color: 'var(--color-text-muted)' }}>{scanFeedback}</div>
+          <CamaraEscaner leyendo={!delivering} onLectura={registrar} />
+          {aviso && (
+            <div className={`alert ${aviso.ok ? 'alert-success' : 'alert-error'}`} style={{ margin: '12px 0 0' }} aria-live="polite">
+              {aviso.texto}
+            </div>
           )}
         </div>
 
@@ -99,9 +94,9 @@ export default function ScanPage() {
               <tbody>
                 {batch.map((item) => (
                   <tr key={item.id}>
-                    <td>#{item.id} · {item.code}</td>
+                    <td>#{item.id} · {item.cliente}{item.comuna ? ` · ${item.comuna}` : ''}</td>
                     <td>
-                      <button className="btn btn-secondary" style={{ padding: '2px 8px', fontSize: 12 }} onClick={() => removeFromBatch(item.id)}>
+                      <button className="btn btn-secondary" onClick={() => removeFromBatch(item.id)}>
                         Quitar
                       </button>
                     </td>

@@ -1,8 +1,13 @@
-// Lectura de etiquetas de plataformas (Mercado Libre Flex y con barra, Falabella directo).
-// Solo se lee lo que está dentro del recuadro: el QR le gana a la barra y, si caben dos barras,
-// se toma la de arriba (en Falabella es el número de orden).
+// Lectura de etiquetas de plataformas (Mercado Libre Flex y con barra, Falabella directo) y de las
+// propias de TENO (barra "FB" + número de venta).
+// Solo se lee lo que está dentro del recuadro: la barra FB le gana a todo, después el QR a la barra
+// y, si caben dos barras, se toma la de arriba (en Falabella es el número de orden).
 import { prepareZXingModule, readBarcodes } from 'zxing-wasm/reader';
 import wasmUrl from 'zxing-wasm/reader/zxing_reader.wasm?url';
+import { esFacebook } from './tiposConteo';
+
+// El QR de las etiquetas de TENO lleva al Instagram de la tienda: no identifica el paquete.
+const QR_PUBLICIDAD = /instagram\.com/i;
 
 // El lector se sirve desde la propia app; sin esto la librería lo descarga de un CDN externo.
 prepareZXingModule({
@@ -29,7 +34,7 @@ export function normalizarCodigo(texto) {
       // No era JSON: se guarda el texto tal cual.
     }
   }
-  return limpio;
+  return /^fb\d+$/i.test(limpio) ? limpio.toUpperCase() : limpio;
 }
 
 // desplazamiento: dónde empieza, dentro de la imagen completa, el trozo que se leyó.
@@ -40,7 +45,7 @@ async function leer(imageData, desplazamiento = { x: 0, y: 0 }) {
     maxNumberOfSymbols: 8,
   });
   return resultados
-    .filter((r) => r.isValid && r.text)
+    .filter((r) => r.isValid && r.text && !QR_PUBLICIDAD.test(r.text))
     .map((r) => ({
       formato: r.format,
       texto: r.text,
@@ -63,12 +68,14 @@ export function leerRecuadro(canvas) {
 export async function barrasEnLaFoto(canvas) {
   const contexto = canvas.getContext('2d', { willReadFrequently: true });
   const codigos = await leer(contexto.getImageData(0, 0, canvas.width, canvas.height));
-  return codigos.filter((c) => c.formato !== 'QRCode').map((c) => c.codigo);
+  // Las FB no: cada una es una venta distinta, aunque se vean juntas.
+  return codigos.filter((c) => c.formato !== 'QRCode' && !esFacebook(c.codigo)).map((c) => c.codigo);
 }
 
 export function elegirCodigo(candidatos) {
   const qr = candidatos.filter((c) => c.formato === 'QRCode');
-  const lista = qr.length > 0 ? qr : candidatos;
+  const propias = candidatos.filter((c) => esFacebook(c.codigo));
+  const lista = [propias, qr, candidatos].find((grupo) => grupo.length > 0) ?? [];
   return [...lista].sort((a, b) => a.y - b.y)[0];
 }
 

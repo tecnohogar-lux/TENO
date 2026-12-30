@@ -8,6 +8,7 @@ import EnviarEntrega from '../components/conteo/EnviarEntrega';
 import FirmaPad from '../components/conteo/FirmaPad';
 import { FotoLocal, FotoServidor, VisorFoto } from '../components/conteo/Fotos';
 import TextoDialog from '../components/conteo/TextoDialog';
+import { ConteoTipos, Tipo } from '../components/conteo/Tipos';
 import apiClient from '../api/client';
 import useAuth from '../hooks/useAuth';
 import useColaConteo from '../hooks/useColaConteo';
@@ -22,6 +23,7 @@ import {
 } from '../utils/lecturaEtiquetas';
 import { formatDate, formatHora } from '../utils/format';
 import { controlTotal } from '../utils/permisosConteo';
+import { esFacebook, separarPorTipo } from '../utils/tiposConteo';
 
 const PAUSA_TRAS_LEER_MS = 500;
 const ATRASO_MS = 5000; // un envío que tarda más que esto se muestra como "sin enviar"
@@ -178,6 +180,12 @@ export default function ConteoEntregaPage() {
   const atrasado = (i) => sinConexion || Date.now() - Date.parse(i.escaneadoAt) > ATRASO_MS;
   const sinEnviar = pendientes.filter(atrasado).length;
   const total = vivos.length + pendientes.length;
+  const facebook = [...vivos, ...pendientes].filter((p) => esFacebook(p.codigo)).length;
+  // La lista se muestra por tipo, cada grupo con lo que aún no sube y lo ya guardado.
+  const porSubir = separarPorTipo(pendientes.slice().reverse());
+  const grupos = separarPorTipo(paquetes)
+    .map((g, i) => ({ ...g, porSubir: porSubir[i].lista, cuenta: g.lista.filter((p) => !p.eliminado_at).length + porSubir[i].lista.length }))
+    .filter((g) => g.lista.length + g.porSubir.length > 0);
   const finalizada = Boolean(entrega?.finalizada_at);
   const editable = Boolean(entrega) && !finalizada && (entrega.usuario_id === user.id || controlTotal(user));
   // Abierta la puede eliminar quien la hace; finalizada, solo quien tiene control total.
@@ -205,7 +213,7 @@ export default function ConteoEntregaPage() {
   async function guardarYEnviar(item, canvas) {
     try {
       await esperar(30); // que se vea el aviso antes de ponerse a comprimir
-      if (item.formato !== 'manual' && item.formato !== 'QRCode') await anotarHermanos(item.codigo, canvas);
+      if (item.formato !== 'manual' && item.formato !== 'QRCode' && !esFacebook(item.codigo)) await anotarHermanos(item.codigo, canvas);
       await guardarEnCola({ ...item, ...(await prepararFotos(canvas)) });
       await recargarCola();
       if (!descartadosRef.current.has(item.uuid)) enviarEscaneo(item.uuid).catch(() => {});
@@ -486,8 +494,8 @@ export default function ConteoEntregaPage() {
         <div className="conteo-barra">
           <strong>{total}</strong>
           <div>
-            <span>{total === 1 ? 'paquete' : 'paquetes'} · entrega #{entrega.id}</span>
-            <span className="conteo-barra-nota">Chofer {entrega.chofer} · escanea {entrega.usuario}</span>
+            <ConteoTipos facebook={facebook} total={total} />
+            <span className="conteo-barra-nota">Entrega #{entrega.id} · chofer {entrega.chofer} · escanea {entrega.usuario}</span>
           </div>
           {sinEnviar > 0 && <em>{sinEnviar} sin enviar</em>}
         </div>
@@ -571,7 +579,7 @@ export default function ConteoEntregaPage() {
             {ultimo && !retomar && !duplicado && !misma && (
               <div className="conteo-ultimo" aria-live="polite">
                 <div>
-                  <strong>{ultimo.codigo}</strong>
+                  <strong>{ultimo.codigo} <Tipo codigo={ultimo.codigo} /></strong>
                   <span>
                     {ultimo.estado === 'ok' && 'Guardado'}
                     {ultimo.estado === 'enviando' && 'Contado, subiendo la foto…'}
@@ -685,11 +693,13 @@ export default function ConteoEntregaPage() {
           </section>
         )}
 
-        {(paquetes.length > 0 || pendientes.length > 0) && paso === 'escanear' && (
-          <section>
-            <h2>Paquetes</h2>
+        {paso === 'escanear' && grupos.map((g) => (
+          <section key={g.tipo}>
+            <h2 className={`conteo-grupo conteo-grupo--${g.tipo.toLowerCase()}`}>
+              {g.tipo} <b>{g.cuenta}</b>
+            </h2>
             <ul className="conteo-lista">
-              {pendientes.slice().reverse().map((i) => (
+              {g.porSubir.map((i) => (
                 <li key={i.uuid} className="conteo-item">
                   <FotoLocal blob={i.miniatura} alt={i.codigo} onVer={() => setFoto(i.foto)} />
                   <div>
@@ -698,7 +708,7 @@ export default function ConteoEntregaPage() {
                   </div>
                 </li>
               ))}
-              {paquetes.map((p) => (
+              {g.lista.map((p) => (
                 <li key={p.id} className={`conteo-item${p.eliminado_at ? ' conteo-item--eliminado' : ''}`}>
                   <FotoServidor paquete={p} onVer={setFoto} />
                   <div>
@@ -723,7 +733,7 @@ export default function ConteoEntregaPage() {
               ))}
             </ul>
           </section>
-        )}
+        ))}
       </div>
 
       {dialogo?.tipo === 'reenvio' && (

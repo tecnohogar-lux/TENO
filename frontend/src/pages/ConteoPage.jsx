@@ -3,6 +3,7 @@
 import { useCallback, useEffect, useState } from 'react';
 import { Link, useNavigate, useSearchParams } from 'react-router-dom';
 import Layout from '../components/Layout';
+import { ConteoTipos } from '../components/conteo/Tipos';
 import apiClient from '../api/client';
 import useAuth from '../hooks/useAuth';
 import useColaConteo from '../hooks/useColaConteo';
@@ -185,6 +186,7 @@ export default function ConteoPage() {
           <Link to={`/conteo/entrega/${mia.id}`} className="btn btn-primary conteo-grande conteo-empezar conteo-continuar">
             Continuar mi entrega
             <small>{mia.total} {mia.total === 1 ? 'paquete' : 'paquetes'} · Chofer {mia.chofer}</small>
+            <small>Facebook {mia.facebook ?? 0} · General {mia.total - (mia.facebook ?? 0)}</small>
           </Link>
         )}
         <button type="button" className={`btn ${mia ? 'btn-secondary' : 'btn-primary'} conteo-grande conteo-empezar`} onClick={() => setParametros({ nueva: '1' })}>
@@ -205,6 +207,7 @@ export default function ConteoPage() {
                   <span className="conteo-barra-nota">
                     {e.usuario_id === user.id ? 'La haces tú' : `La hace ${e.usuario}`} desde {formatDate(e.iniciada_at)}
                   </span>
+                  <ConteoTipos facebook={e.facebook} total={e.total} />
                 </div>
               </Link>
             </li>

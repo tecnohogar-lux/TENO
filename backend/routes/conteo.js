@@ -78,7 +78,9 @@ async function entregaEditable(client, id, user, { abierta = true } = {}) {
 const SELECT_ENTREGA = `
   SELECT e.id, e.usuario_id, e.iniciada_at, e.finalizada_at, e.reabierta_at,
          c.id AS chofer_id, c.nombre AS chofer, c.rut, u.name AS usuario,
-         (SELECT COUNT(*)::int FROM conteo_paquetes p WHERE p.entrega_id = e.id AND p.eliminado_at IS NULL) AS total
+         (SELECT COUNT(*)::int FROM conteo_paquetes p WHERE p.entrega_id = e.id AND p.eliminado_at IS NULL) AS total,
+         (SELECT COUNT(*)::int FROM conteo_paquetes p WHERE p.entrega_id = e.id AND p.eliminado_at IS NULL
+            AND p.codigo ~ '^FB[0-9]+$') AS facebook
   FROM conteo_entregas e
   JOIN conteo_choferes c ON c.id = e.chofer_id
   JOIN users u ON u.id = e.usuario_id`;
@@ -317,7 +319,9 @@ router.post('/entregas/:id/reabrir', requireRole(CONTROL_TOTAL, 'No tienes permi
 router.post('/entregas/:id/paquetes', manejar(async (req, res) => {
   const entregaId = entero(req.params.id);
   const { uuid, formato } = req.body;
-  const codigo = String(req.body.codigo || '').trim();
+  let codigo = String(req.body.codigo || '').trim();
+  // Las etiquetas propias ("FB" + venta) se guardan siempre en mayúsculas: así no se cuentan dos veces.
+  if (/^fb\d+$/i.test(codigo)) codigo = codigo.toUpperCase();
   if (!UUID.test(uuid || '')) throw httpError(400, 'Escaneo no válido');
   if (!codigo || codigo.length > 200) throw httpError(400, 'Código no válido');
   const foto = jpeg(req.body.foto, FOTO_MAX, 'Foto');

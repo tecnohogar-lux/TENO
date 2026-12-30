@@ -3,6 +3,7 @@ import { useCallback, useEffect, useState } from 'react';
 import { Link } from 'react-router-dom';
 import Layout from '../components/Layout';
 import { FotoServidor, VisorFoto } from '../components/conteo/Fotos';
+import { ConteoTipos, Tipo } from '../components/conteo/Tipos';
 import apiClient from '../api/client';
 import useAuth from '../hooks/useAuth';
 import useConfirm from '../hooks/useConfirm';
@@ -89,6 +90,7 @@ export default function ConteoHistorialPage() {
   }
 
   const totalPaquetes = entregas?.reduce((suma, e) => suma + e.total, 0) ?? 0;
+  const totalFacebook = entregas?.reduce((suma, e) => suma + (e.facebook ?? 0), 0) ?? 0;
 
   return (
     <Layout>
@@ -119,7 +121,7 @@ export default function ConteoHistorialPage() {
                 <li key={p.id} className={`conteo-item${p.eliminado_at ? ' conteo-item--eliminado' : ''}`}>
                   <FotoServidor paquete={p} onVer={setFoto} />
                   <div>
-                    <strong>{p.codigo}</strong>
+                    <strong>{p.codigo} <Tipo codigo={p.codigo} /></strong>
                     <span>{formatDate(p.escaneado_at)} · chofer {p.chofer}</span>
                     <span>Escaneó {p.escaneado_por}{p.eliminado_at ? ' · eliminado' : ''}{p.salida > 1 ? ` · salida ${p.salida}` : ''}</span>
                     <Link to={`/conteo/entrega/${p.entrega_id}`}>Ver entrega #{p.entrega_id}</Link>
@@ -158,7 +160,8 @@ export default function ConteoHistorialPage() {
 
         {entregas && (
           <p className="conteo-ayuda">
-            {entregas.length} {entregas.length === 1 ? 'entrega' : 'entregas'} · {totalPaquetes} paquetes
+            {entregas.length} {entregas.length === 1 ? 'entrega' : 'entregas'} · {totalPaquetes} paquetes{' '}
+            <ConteoTipos facebook={totalFacebook} total={totalPaquetes} />
           </p>
         )}
         <button type="button" className="btn btn-secondary conteo-grande" onClick={exportar} disabled={exportando || !entregas?.length}>
@@ -175,6 +178,7 @@ export default function ConteoHistorialPage() {
                   <span className="conteo-barra-nota">
                     {formatDate(e.iniciada_at)} · {e.usuario} · {e.finalizada_at ? 'finalizada' : 'abierta'}
                   </span>
+                  <ConteoTipos facebook={e.facebook} total={e.total} />
                 </div>
               </Link>
               {(controlTotal(user) || (!e.finalizada_at && e.usuario_id === user.id)) && (

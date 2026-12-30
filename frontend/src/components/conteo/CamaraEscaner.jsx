@@ -9,6 +9,7 @@ import {
 } from '../../utils/lecturaEtiquetas';
 import { prepararSonido } from '../../utils/avisosEscaneo';
 import { fijarVertical, giroNecesario, soltarVertical } from '../../utils/orientacion';
+import { esFacebook } from '../../utils/tiposConteo';
 
 const ESPERA_QR_MS = 250; // tras ver una barra, margen para que aparezca un QR
 const PAUSA_MS = 80;
@@ -173,8 +174,8 @@ const CamaraEscaner = forwardRef(function CamaraEscaner({
           }
 
           const lista = [...candidatos.values()];
-          const hayQr = lista.some((c) => c.formato === 'QRCode');
-          if (lista.length > 0 && (hayQr || ahora - primero >= ESPERA_QR_MS)) {
+          const sinEsperar = lista.some((c) => c.formato === 'QRCode' || esFacebook(c.codigo));
+          if (lista.length > 0 && (sinEsperar || ahora - primero >= ESPERA_QR_MS)) {
             const { foto, y, ...elegido } = elegirCodigo(lista);
             ignorarRef.current = { codigo: elegido.codigo, visto: ahora };
             candidatos.clear();

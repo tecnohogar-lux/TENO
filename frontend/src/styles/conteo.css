@@ -452,8 +452,8 @@
   }
 
   .conteo--escaneando .conteo-visor {
-    width: min(100%, calc(60vh * var(--proporcion)));
-    width: min(100%, calc(60dvh * var(--proporcion)));
+    width: min(100%, calc(56vh * var(--proporcion)));
+    width: min(100%, calc(56dvh * var(--proporcion)));
   }
 
   .conteo--escaneando .conteo-pie:not(.conteo-pie--suelto) {
@@ -515,6 +515,82 @@ button.conteo-tarjeta {
   padding: 0 10px;
   color: var(--color-danger);
   border-color: var(--color-danger);
+}
+
+/* Facebook (etiquetas propias) y General: mismo color en el contador, las listas y el historial */
+.conteo-tipos {
+  display: flex;
+  flex-wrap: wrap;
+  gap: 6px;
+}
+
+.conteo-tipo {
+  display: inline-block;
+  padding: 2px 10px;
+  border: 1px solid transparent;
+  border-radius: 999px;
+  font-size: 13px;
+  font-weight: 700;
+  line-height: 1.5;
+  white-space: nowrap;
+  vertical-align: middle;
+}
+
+.conteo .conteo-tipo b {
+  font-size: 15px;
+  font-weight: 800;
+}
+
+.conteo-tipo--facebook,
+.conteo h2.conteo-grupo--facebook {
+  background: #1565c0;
+  border-color: #1565c0;
+  color: #fff;
+}
+
+.conteo-tipo--general,
+.conteo h2.conteo-grupo--general {
+  background: var(--color-surface);
+  border-color: var(--color-border);
+  color: var(--color-text);
+}
+
+/* En las tarjetas angostas, más chicas para que quepan lado a lado */
+.conteo-tarjeta .conteo-tipos {
+  gap: 4px;
+  margin-top: 4px;
+}
+
+.conteo .conteo-tarjeta .conteo-tipo {
+  padding: 0 6px;
+  font-size: 12px;
+}
+
+.conteo .conteo-tarjeta .conteo-tipo b {
+  font-size: 13px;
+}
+
+/* Encabezado de cada grupo de paquetes */
+.conteo h2.conteo-grupo {
+  display: flex;
+  justify-content: space-between;
+  padding: 8px 12px;
+  margin-bottom: 0;
+  border: 1px solid;
+  border-radius: var(--radius-md);
+}
+
+.conteo h2.conteo-grupo--general {
+  border-color: var(--color-text-muted);
+}
+
+.conteo-barra .conteo-tipos {
+  margin-bottom: 2px;
+}
+
+.conteo-exito .conteo-tipos {
+  justify-content: center;
+  margin-top: 6px;
 }
 
 /* Al finalizar una entrega */

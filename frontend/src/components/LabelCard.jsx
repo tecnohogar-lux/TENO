@@ -2,6 +2,8 @@ import { QRCodeSVG } from 'qrcode.react';
 import { formatCurrency } from '../utils/format';
 import { saleLines } from '../utils/saleLines';
 import { deliveryTypeLabel, isSinCobro } from '../utils/labels';
+import { codigoDeVenta } from '../utils/tiposConteo';
+import CodigoBarras from './CodigoBarras';
 
 const IG_CAPTION = 'Síguenos en IG y descubre miles de productos';
 const IG_URL = 'https://www.instagram.com/tecnohogar.cl/';
@@ -39,7 +41,7 @@ export default function LabelCard({ sale }) {
         {sale.comuna || '-'}
       </div>
 
-      <div style={{ padding: '4px 10px', borderBottom: '2px solid #000', flex: '1 1 auto', overflow: 'hidden', ...(demasiados ? { display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center' } : {}) }}>
+      <div style={{ padding: '4px 10px', borderBottom: '2px solid #000', flex: '1 100 auto', overflow: 'hidden', ...(demasiados ? { display: 'flex', flexDirection: 'column', justifyContent: 'center', alignItems: 'center', textAlign: 'center' } : {}) }}>
         {demasiados && (
           <>
             <div style={{ fontWeight: 700, fontSize: 20, lineHeight: 1.2, textTransform: 'uppercase' }}>Revisar venta en sistema</div>
@@ -63,7 +65,7 @@ export default function LabelCard({ sale }) {
         ))}
       </div>
 
-      <div style={{ display: 'flex', gap: 10, padding: '8px 10px', borderBottom: '2px solid #000' }}>
+      <div style={{ display: 'flex', gap: 10, padding: '8px 10px', borderBottom: '2px solid #000', minHeight: 0, overflow: 'hidden' }}>
         <div style={{ flex: 1, fontSize: 10, fontWeight: 700, lineHeight: 1.5, minWidth: 0 }}>
           <div>Cliente: {sale.client_name}</div>
           <div>Tel: {sale.phone || '-'}</div>
@@ -78,12 +80,20 @@ export default function LabelCard({ sale }) {
         </div>
       </div>
 
-      {/* Los envíos sin cobro (solo envío, solo entrega, cambio de producto) no muestran monto. */}
-      {!isSinCobro(sale) && (
-        <div style={{ padding: '6px 10px', fontSize: 16, fontWeight: 700, textAlign: 'right' }}>
-          TOTAL: {formatCurrency(sale.total)}
+      {/* Barra FB + número de venta, para el conteo de etiquetas. No se encoge: sin ella no se puede contar.
+          Los envíos sin cobro (solo envío, solo entrega, cambio de producto) no muestran monto. */}
+      <div style={{ display: 'flex', alignItems: 'center', justifyContent: isSinCobro(sale) ? 'center' : 'space-between', gap: 4, padding: '4px 0 3px', flexShrink: 0 }}>
+        <div style={{ textAlign: 'center' }}>
+          <CodigoBarras texto={codigoDeVenta(sale.id)} />
+          <div style={{ fontSize: 11, fontWeight: 700, lineHeight: 1.2 }}>{codigoDeVenta(sale.id)}</div>
         </div>
-      )}
+        {!isSinCobro(sale) && (
+          <div style={{ fontWeight: 700, textAlign: 'right', paddingRight: 8 }}>
+            <div style={{ fontSize: 11 }}>TOTAL</div>
+            <div style={{ fontSize: 16 }}>{formatCurrency(sale.total)}</div>
+          </div>
+        )}
+      </div>
     </div>
   );
 }

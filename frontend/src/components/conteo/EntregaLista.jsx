@@ -1,10 +1,14 @@
 // Pantalla que aparece al finalizar una entrega.
 import CompartirFotos from './CompartirFotos';
+import { ConteoTipos } from './Tipos';
+import { esFacebook } from '../../utils/tiposConteo';
 
 export default function EntregaLista({
   entrega, paquetes, puedeReabrir, ocupado, onReabrir, onInicio, onDetalle, onEliminar,
 }) {
-  const total = paquetes.filter((p) => !p.eliminado_at).length;
+  const vivos = paquetes.filter((p) => !p.eliminado_at);
+  const total = vivos.length;
+  const facebook = vivos.filter((p) => esFacebook(p.codigo)).length;
 
   return (
     <div className="conteo conteo-exito">
@@ -14,6 +18,7 @@ export default function EntregaLista({
       </svg>
       <h1>Entrega finalizada</h1>
       <p className="conteo-exito-total">{total} {total === 1 ? 'paquete' : 'paquetes'}</p>
+      <ConteoTipos facebook={facebook} total={total} />
       <p className="conteo-ayuda">Entrega #{entrega.id} · Chofer {entrega.chofer}</p>
 
       <CompartirFotos paquetes={paquetes} principal />

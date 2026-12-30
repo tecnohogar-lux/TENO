@@ -6,6 +6,7 @@
 import { useState } from 'react';
 import { descargarBlob } from '../../utils/conteoExportar';
 import { pedirFoto } from './Fotos';
+import { separarPorTipo, tipoDe } from '../../utils/tiposConteo';
 
 const ES_IPHONE = /iPhone|iPad|iPod/.test(navigator.userAgent)
   || (navigator.userAgent.includes('Macintosh') && navigator.maxTouchPoints > 1);
@@ -41,7 +42,8 @@ async function traerArchivos(paquetes, nombre, alAvanzar) {
   return archivos;
 }
 
-const nombreCodigo = (p) => p.codigo.replace(/[^\w-]+/g, '_');
+// El tipo va en el nombre del archivo, para reconocerlas también fuera de la app.
+const nombreCodigo = (p) => `${tipoDe(p.codigo)}_${p.codigo.replace(/[^\w-]+/g, '_')}`;
 
 export default function CompartirFotos({ paquetes, principal = false }) {
   const [tanda, setTanda] = useState(0);
@@ -51,9 +53,11 @@ export default function CompartirFotos({ paquetes, principal = false }) {
   const [aviso, setAviso] = useState('');
   const [ayuda, setAyuda] = useState('');
 
-  const conFoto = paquetes
+  // Salen agrupadas: primero las de Facebook y después las generales.
+  const conFoto = separarPorTipo(paquetes
     .filter((p) => !p.eliminado_at && p.tiene_foto)
-    .sort((a, b) => a.escaneado_at.localeCompare(b.escaneado_at));
+    .sort((a, b) => a.escaneado_at.localeCompare(b.escaneado_at)))
+    .flatMap((g) => g.lista);
   const tandas = Math.ceil(conFoto.length / POR_TANDA);
   const actual = tanda < tandas ? tanda : 0;
   const desde = actual * POR_TANDA + 1;

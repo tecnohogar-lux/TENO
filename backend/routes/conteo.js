@@ -1,6 +1,6 @@
 // backend/routes/conteo.js
 // Módulo "Conteo de etiquetas": entregas al transportista, escaneo de paquetes e historial.
-// Solo admin y operador. Las fotos solo salen por aquí, con sesión iniciada.
+// Admin, operador y escaneo. Las fotos solo salen por aquí, con sesión iniciada.
 const express = require('express');
 const router = express.Router();
 const pool = require('../config/database');
@@ -9,7 +9,7 @@ const { logAudit } = require('../utils/auditLog');
 const { normalizarRut } = require('../utils/rut');
 const { TZ_CHILE } = require('../utils/diaChile');
 
-router.use(authenticateToken, requireRole(['admin', 'operador'], 'No tienes permiso para usar el conteo de etiquetas'));
+router.use(authenticateToken, requireRole(['admin', 'operador', 'escaneo'], 'No tienes permiso para usar el conteo de etiquetas'));
 
 const UUID = /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i;
 const FECHA = /^\d{4}-\d{2}-\d{2}$/;

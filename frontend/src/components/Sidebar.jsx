@@ -32,7 +32,7 @@ const MODULE_GROUPS = [
     icon: 'envios',
     color: 'envios',
     items: [
-      { path: '/shipping', label: 'Delivery Santiago', roles: ['vendedor', 'operador', 'admin', 'escaneo', 'caja'] },
+      { path: '/shipping', label: 'Delivery Santiago', roles: ['vendedor', 'operador', 'admin', 'caja'] },
       { path: '/couriers', label: 'Couriers', roles: ['operador', 'admin', 'caja'] },
       { path: '/envios-regiones', label: 'Envíos Regiones', roles: ['vendedor', 'operador', 'admin', 'caja'] },
       { path: '/shipping-costs', label: 'Costos de envío', roles: ['vendedor', 'operador', 'admin', 'caja'] },
@@ -63,7 +63,7 @@ const MODULE_GROUPS = [
     items: [
       { path: '/reports', label: 'Reportes', roles: ['vendedor', 'operador', 'admin', 'caja'] },
       { path: '/consolidado-mensual', label: 'Consolidado mensual', roles: ['operador', 'admin'] },
-      { path: '/conteo', label: 'Conteo de etiquetas', roles: ['operador', 'admin'] },
+      { path: '/conteo', label: 'Conteo de etiquetas', roles: ['operador', 'admin', 'escaneo'] },
       { path: '/audit', label: 'Auditoría', roles: ['admin'] },
     ],
   },

@@ -23,6 +23,12 @@ async function loadActiveUser(id) {
   return user;
 }
 
+// El rol de escaneo solo usa el conteo de etiquetas. El resto se cierra aquí para todas las rutas,
+// incluidas las que se agreguen después. Sus preferencias y leer la configuración (de ahí salen los
+// avisos de actualización) los necesita la app para funcionar.
+const permitidoEscaneo = (req) => ['/api/conteo', '/api/preferences'].includes(req.baseUrl)
+  || (req.baseUrl === '/api/settings' && req.method === 'GET');
+
 const authenticateToken = (req, res, next) => {
   // Obtener token del header
   const authHeader = req.headers['authorization'];
@@ -43,6 +49,9 @@ const authenticateToken = (req, res, next) => {
         return res.status(401).json({ error: 'Tu cuenta ya no está activa' });
       }
       req.user = { ...decoded, role: activeUser.role, name: activeUser.name };
+      if (activeUser.role === 'escaneo' && !permitidoEscaneo(req)) {
+        return res.status(403).json({ error: 'Tu usuario solo puede usar el conteo de etiquetas' });
+      }
       next();
     } catch (dbErr) {
       next(dbErr);

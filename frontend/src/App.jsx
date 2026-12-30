@@ -48,6 +48,7 @@ function PageLoader() {
 
 const STAFF_ROLES = ['vendedor', 'operador', 'admin', 'caja'];
 const ADMIN_OPERADOR = ['operador', 'admin', 'caja'];
+const CONTEO_ROLES = ['operador', 'admin', 'escaneo']; // el rol de escaneo solo entra aquí
 
 function DefaultRedirect() {
   const { isAuthenticated, user } = useAuth();
@@ -77,11 +78,11 @@ export default function App() {
         <Route path="/sales" element={<ProtectedRoute roles={STAFF_ROLES}><SalesPage /></ProtectedRoute>} />
         <Route path="/caja" element={<ProtectedRoute roles={ADMIN_OPERADOR}><CajaPage /></ProtectedRoute>} />
         <Route path="/retiro-tienda" element={<ProtectedRoute roles={STAFF_ROLES}><RetiroTiendaPage /></ProtectedRoute>} />
-        <Route path="/shipping" element={<ProtectedRoute roles={[...STAFF_ROLES, 'escaneo']}><ShippingPage /></ProtectedRoute>} />
+        <Route path="/shipping" element={<ProtectedRoute roles={STAFF_ROLES}><ShippingPage /></ProtectedRoute>} />
         <Route path="/envios-regiones" element={<ProtectedRoute roles={STAFF_ROLES}><BlueExpressPage /></ProtectedRoute>} />
         <Route path="/couriers" element={<ProtectedRoute roles={ADMIN_OPERADOR}><CouriersPage /></ProtectedRoute>} />
         <Route path="/avisos" element={<ProtectedRoute roles={['admin']}><AvisosPage /></ProtectedRoute>} />
-        <Route path="/scan" element={<ProtectedRoute roles={['operador', 'admin', 'escaneo', 'caja']}><ScanPage /></ProtectedRoute>} />
+        <Route path="/scan" element={<ProtectedRoute roles={ADMIN_OPERADOR}><ScanPage /></ProtectedRoute>} />
         <Route path="/products" element={<ProtectedRoute roles={STAFF_ROLES}><ProductsPage /></ProtectedRoute>} />
         <Route path="/reports" element={<ProtectedRoute roles={STAFF_ROLES}><ReportsPage /></ProtectedRoute>} />
         <Route path="/noticias" element={<ProtectedRoute roles={STAFF_ROLES}><NoticiasPage /></ProtectedRoute>} />
@@ -97,9 +98,9 @@ export default function App() {
         <Route path="/trash" element={<ProtectedRoute roles={['admin']}><TrashPage /></ProtectedRoute>} />
         <Route path="/consolidado-mensual" element={<ProtectedRoute roles={['operador', 'admin']}><ConsolidadoMensualPage /></ProtectedRoute>} />
         <Route path="/audit" element={<ProtectedRoute roles={['admin']}><AuditPage /></ProtectedRoute>} />
-        <Route path="/conteo" element={<ProtectedRoute roles={['operador', 'admin']}><ConteoPage /></ProtectedRoute>} />
-        <Route path="/conteo/historial" element={<ProtectedRoute roles={['operador', 'admin']}><ConteoHistorialPage /></ProtectedRoute>} />
-        <Route path="/conteo/entrega/:id" element={<ProtectedRoute roles={['operador', 'admin']}><ConteoEntregaPage /></ProtectedRoute>} />
+        <Route path="/conteo" element={<ProtectedRoute roles={CONTEO_ROLES}><ConteoPage /></ProtectedRoute>} />
+        <Route path="/conteo/historial" element={<ProtectedRoute roles={CONTEO_ROLES}><ConteoHistorialPage /></ProtectedRoute>} />
+        <Route path="/conteo/entrega/:id" element={<ProtectedRoute roles={CONTEO_ROLES}><ConteoEntregaPage /></ProtectedRoute>} />
         <Route path="/preferences" element={<ProtectedRoute roles={STAFF_ROLES}><PreferencesPage /></ProtectedRoute>} />
 
         <Route path="/" element={<DefaultRedirect />} />

@@ -193,7 +193,7 @@ const CamaraEscaner = forwardRef(function CamaraEscaner({ leyendo, onLectura, ch
 
       {estado !== 'encendida' && (
         <button type="button" className="btn btn-primary conteo-grande" onClick={encender} disabled={estado === 'abriendo'}>
-          {estado === 'abriendo' ? 'Abriendo cámara…' : 'Encender cámara'}
+          {estado === 'abriendo' ? 'Abriendo cámara…' : 'Comenzar a escanear'}
         </button>
       )}
     </div>

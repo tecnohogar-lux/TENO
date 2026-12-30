@@ -8,6 +8,7 @@ const { authenticateToken, requireRole } = require('../middleware/auth');
 const { logAudit } = require('../utils/auditLog');
 const { normalizarRut } = require('../utils/rut');
 const { TZ_CHILE } = require('../utils/diaChile');
+const { NUEVO_ESTADO_VENTA_SQL } = require('../utils/estadoVenta');
 
 router.use(authenticateToken, requireRole(['admin', 'operador', 'escaneo'], 'No tienes permiso para usar el conteo de etiquetas'));
 
@@ -279,13 +280,60 @@ router.delete('/entregas/:id', manejar(async (req, res) => {
   res.json({ ok: true });
 }));
 
+// Al finalizar, las ventas de las etiquetas propias ("FB" + número de venta) pasan a "En camino".
+// Las entregadas o canceladas no se tocan (cambiarlas las reabriría) y se avisan.
+const NO_PASA = { entregado: 'ya figura entregada', cancelado: 'está cancelada' };
+
+async function ponerEnCamino(client, entregaId) {
+  const paquetes = await client.query(
+    `SELECT codigo FROM conteo_paquetes
+     WHERE entrega_id = $1 AND eliminado_at IS NULL AND codigo ~ '^FB[0-9]{1,9}$'
+     ORDER BY escaneado_at`,
+    [entregaId]
+  );
+  const ids = paquetes.rows.map((p) => Number(p.codigo.slice(2)));
+  const { rows } = await client.query(
+    `SELECT id, tipo_venta, delivery_status, motivo_estado, despacho_cancelacion FROM sales
+     WHERE id = ANY($1::int[]) AND deleted_at IS NULL ORDER BY id FOR UPDATE`,
+    [ids]
+  );
+  const ventas = new Map(rows.map((v) => [v.id, v]));
+
+  const cambiadas = [];
+  const sinCambio = [];
+  for (const id of new Set(ids)) {
+    const venta = ventas.get(id);
+    let motivo = null;
+    if (!venta) motivo = 'no existe esa venta';
+    else if (!['ENVIO', 'ENVIO_REGION'].includes(venta.tipo_venta)) motivo = 'la venta no es un envío';
+    else motivo = NO_PASA[venta.delivery_status];
+    if (motivo) sinCambio.push({ codigo: `FB${id}`, motivo });
+    else if (venta.delivery_status !== 'en_camino') cambiadas.push(venta);
+  }
+
+  if (cambiadas.length > 0) {
+    await client.query(
+      `UPDATE sales
+       SET en_camino_at = CURRENT_TIMESTAMP,
+           delivery_status = $1::text,
+           status = ${NUEVO_ESTADO_VENTA_SQL},
+           motivo_estado = NULL,
+           despacho_cancelacion = NULL,
+           updated_at = CURRENT_TIMESTAMP
+       WHERE id = ANY($3::int[])`,
+      ['en_camino', null, cambiadas.map((v) => v.id)]
+    );
+  }
+  return { cambiadas, sinCambio };
+}
+
 router.post('/entregas/:id/finalizar', manejar(async (req, res) => {
   const id = entero(req.params.id);
   const firma = String(req.body.firma || '');
   if (!firma.startsWith('data:image/png;base64,') || firma.length > FIRMA_MAX) {
     throw httpError(400, 'Falta la firma del chofer');
   }
-  await transaccion(async (client) => {
+  const { cambiadas, sinCambio } = await transaccion(async (client) => {
     await entregaEditable(client, id, req.user);
     const vivos = await client.query(
       'SELECT COUNT(*)::int AS n FROM conteo_paquetes WHERE entrega_id = $1 AND eliminado_at IS NULL', [id]
@@ -295,9 +343,20 @@ router.post('/entregas/:id/finalizar', manejar(async (req, res) => {
       'UPDATE conteo_entregas SET finalizada_at = NOW(), finalizada_por = $1, firma = $2 WHERE id = $3',
       [req.user.id, firma, id]
     );
+    return ponerEnCamino(client, id);
   });
   await logAudit({ userId: req.user.id, action: 'finalizar_entrega_conteo', tableName: 'conteo_entregas', recordId: id });
-  res.json({ ok: true });
+  for (const { id: ventaId, delivery_status, motivo_estado, despacho_cancelacion } of cambiadas) {
+    await logAudit({
+      userId: req.user.id,
+      action: 'cambiar_estado_paquete_conteo',
+      tableName: 'sales',
+      recordId: ventaId,
+      oldValues: { delivery_status, motivo_estado, despacho_cancelacion },
+      newValues: { delivery_status: 'en_camino', entrega_conteo: id },
+    });
+  }
+  res.json({ ok: true, en_camino: cambiadas.length, sin_cambio: sinCambio });
 }));
 
 router.post('/entregas/:id/reabrir', requireRole(CONTROL_TOTAL, 'No tienes permiso para reabrir una entrega'), manejar(async (req, res) => {

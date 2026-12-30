@@ -4,7 +4,7 @@ import { ConteoTipos } from './Tipos';
 import { esFacebook } from '../../utils/tiposConteo';
 
 export default function EntregaLista({
-  entrega, paquetes, puedeReabrir, ocupado, onReabrir, onInicio, onDetalle, onEliminar,
+  entrega, paquetes, ventas, puedeReabrir, ocupado, onReabrir, onInicio, onDetalle, onEliminar,
 }) {
   const vivos = paquetes.filter((p) => !p.eliminado_at);
   const total = vivos.length;
@@ -20,6 +20,17 @@ export default function EntregaLista({
       <p className="conteo-exito-total">{total} {total === 1 ? 'paquete' : 'paquetes'}</p>
       <ConteoTipos facebook={facebook} total={total} />
       <p className="conteo-ayuda">Entrega #{entrega.id} · Chofer {entrega.chofer}</p>
+      {ventas?.en_camino > 0 && (
+        <p className="conteo-finalizada">
+          {ventas.en_camino === 1 ? '1 venta pasó' : `${ventas.en_camino} ventas pasaron`} a &quot;En camino&quot;
+        </p>
+      )}
+      {ventas?.sin_cambio?.length > 0 && (
+        <div className="alert alert-error conteo-sin-cambio" role="alert">
+          <strong>Revisa antes de que salgan:</strong>
+          {ventas.sin_cambio.map((v) => <span key={v.codigo}>{v.codigo}: {v.motivo}</span>)}
+        </div>
+      )}
 
       <CompartirFotos paquetes={paquetes} principal />
       {puedeReabrir && (

@@ -32,10 +32,7 @@ const DESPACHO_OPCIONES = ['salio', 'no_salio'];
 //  - cualquier otro estado: una venta completada (entrega revertida) o cancelada por el propio paquete vuelve
 //    a pendiente. Una venta cancelada por otro motivo no se revive.
 // Expresión SQL: $1 es el nuevo estado del paquete y $2 un estado de venta ya decidido (o NULL).
-const NUEVO_ESTADO_VENTA_SQL = `COALESCE($2::text, CASE
-  WHEN $1::text = 'cancelado' AND status = 'completado' THEN 'cancelado'
-  WHEN $1::text NOT IN ('entregado', 'cancelado') AND (status = 'completado' OR (status = 'cancelado' AND delivery_status = 'cancelado')) THEN 'pendiente'
-  ELSE status END)`;
+const { NUEVO_ESTADO_VENTA_SQL } = require('../utils/estadoVenta');
 
 // Comisión con el precio del catálogo (la que tiene un producto vendido sin cambiar su precio) para `cantidad` unidades,
 // con el porcentaje del vendedor (null = estándar). null si el producto no tiene costo (producto libre o sin costo

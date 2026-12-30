@@ -68,6 +68,7 @@ export default function ConteoEntregaPage() {
   const [manual, setManual] = useState(null); // texto del ingreso manual, o null si está cerrado
   const [paso, setPaso] = useState('escanear'); // escanear | firmar
   const [recienFinalizada, setRecienFinalizada] = useState(false);
+  const [ventas, setVentas] = useState(null); // qué pasó con las ventas de Facebook al finalizar
   const [firma, setFirma] = useState('');
   const [guardando, setGuardando] = useState(false);
   const [destello, setDestello] = useState(null);
@@ -429,8 +430,12 @@ export default function ConteoEntregaPage() {
   }
 
   async function finalizar() {
-    const ok = await pedir(() => apiClient.post(`/api/conteo/entregas/${entregaId}/finalizar`, { firma }));
+    let resultado;
+    const ok = await pedir(async () => {
+      ({ data: resultado } = await apiClient.post(`/api/conteo/entregas/${entregaId}/finalizar`, { firma }));
+    });
     if (!ok) return;
+    setVentas(resultado);
     setDatos((actual) => ({ ...actual, entrega: { ...actual.entrega, finalizada_at: new Date().toISOString(), firma } }));
     setPaso('escanear');
     setFirma('');
@@ -472,6 +477,7 @@ export default function ConteoEntregaPage() {
         <EntregaLista
           entrega={entrega}
           paquetes={paquetes}
+          ventas={ventas}
           puedeReabrir={controlTotal(user)}
           ocupado={guardando}
           onReabrir={reabrir}
@@ -650,6 +656,7 @@ export default function ConteoEntregaPage() {
             <p className="conteo-ayuda">
               {entrega.chofer} (RUT {entrega.rut}) recibe {total} {total === 1 ? 'paquete' : 'paquetes'}.
             </p>
+            {facebook > 0 && <p className="conteo-ayuda">Al finalizar, las ventas de Facebook pasan a &quot;En camino&quot;.</p>}
             <FirmaPad onCambio={setFirma} />
             <button type="button" className="btn btn-primary conteo-grande" onClick={finalizar} disabled={!firma || guardando}>
               {guardando ? 'Finalizando…' : 'Confirmar y finalizar'}

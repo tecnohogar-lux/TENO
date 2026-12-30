@@ -627,6 +627,12 @@ button.conteo-tarjeta {
   font-weight: 800;
 }
 
+.conteo-sin-cambio {
+  display: flex;
+  flex-direction: column;
+  text-align: left;
+}
+
 .conteo-enlace {
   min-height: 44px;
   margin-top: 12px;
